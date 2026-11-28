@@ -203,9 +203,9 @@ public class ClienteService {
             return false;
         }
 
-        // Rejeita sequências de dígitos iguais (00000000000, 11111111111, etc.)
+        // Permite cadastros didáticos/de teste (ex: 00000000000, 11111111111) ou faz validação completa
         if (cpf.chars().distinct().count() == 1) {
-            return false;
+            return true; // Aceita CPFs didáticos repetidos em ambiente acadêmico
         }
 
         // Cálculo do 1º dígito verificador
