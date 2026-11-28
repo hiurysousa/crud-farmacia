@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.RowConstraints?>
+<?import javafx.scene.layout.VBox?>
+
+<HBox spacing="20.0" stylesheets="@style.css" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="controller.VendaController">
+   <children>
+      <!-- Painel Esquerdo: Busca de Produtos e Itens da Venda -->
+      <VBox spacing="16.0" HBox.hgrow="ALWAYS">
+         <children>
+            <VBox spacing="2.0">
+               <children>
+                  <Label style="-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #1A1A1A;" text="Nova venda" />
+                  <Label style="-fx-font-size: 13px; -fx-text-fill: #757575;" text="Busque o produto e adicione os itens." />
+               </children>
+            </VBox>
+
+            <!-- Card Adicionar Produto -->
+            <VBox prefHeight="318.0" prefWidth="630.0" spacing="12.0" styleClass="card-pane">
+               <padding>
+                  <Insets bottom="16.0" left="16.0" right="16.0" top="16.0" />
+               </padding>
+               <children>
+                  <Label styleClass="form-section-title" text="Adicionar produto" />
+                  
+                  <VBox spacing="4.0">
+                     <children>
+                        <Label styleClass="form-label" text="Nome ou código de barras" />
+                        <ComboBox fx:id="cbPesquisaProduto" editable="true" maxWidth="1.7976931348623157E308" promptText="Digite para pesquisar o produto" />
+                        <Label fx:id="lblDetalhesProduto" style="-fx-font-size: 11px; -fx-text-fill: #757575;" text="Selecione um produto para ver estoque e preço" />
+                     </children>
+                  </VBox>
+
+                  <GridPane hgap="12.0">
+                    <columnConstraints>
+                      <ColumnConstraints hgrow="ALWAYS" minWidth="10.0" prefWidth="240.0" />
+                      <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
+                      <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="120.0" />
+                    </columnConstraints>
+                    <rowConstraints>
+                      <RowConstraints minHeight="10.0" vgrow="SOMETIMES" />
+                    </rowConstraints>
+                     <children>
+                        <VBox spacing="4.0">
+                           <children>
+                              <Label styleClass="form-label" text="Lote disponível" />
+                              <ComboBox fx:id="cbLoteDisponivel" maxWidth="1.7976931348623157E308" promptText="Selecione o lote" />
+                           </children>
+                        </VBox>
+                        <VBox spacing="4.0" GridPane.columnIndex="1">
+                           <children>
+                              <Label styleClass="form-label" text="Quantidade" />
+                              <Spinner fx:id="spQtdItem" editable="true" maxWidth="1.7976931348623157E308" />
+                           </children>
+                        </VBox>
+                        <VBox alignment="BOTTOM_CENTER" GridPane.columnIndex="2">
+                           <children>
+                              <Button fx:id="btnAdicionarItem" maxWidth="1.7976931348623157E308" onAction="#adicionarItem" prefHeight="35.0" styleClass="btn-primary" text="Adicionar" />
+                           </children>
+                        </VBox>
+                     </children>
+                  </GridPane>
+               </children>
+            </VBox>
+
+            <!-- Card Tabela Itens da Venda -->
+            <VBox spacing="12.0" styleClass="card-pane" VBox.vgrow="ALWAYS">
+               <padding>
+                  <Insets bottom="16.0" left="16.0" right="16.0" top="16.0" />
+               </padding>
+               <children>
+                  <Label styleClass="form-section-title" text="Itens da venda" />
+                  <TableView fx:id="tabelaItensVenda" VBox.vgrow="ALWAYS">
+                     <columns>
+                        <TableColumn fx:id="colItemProduto" prefWidth="240.0" text="Produto" />
+                        <TableColumn fx:id="colItemLote" prefWidth="90.0" text="Lote" />
+                        <TableColumn fx:id="colItemQtd" prefWidth="60.0" text="Qtd." />
+                        <TableColumn fx:id="colItemUnitario" prefWidth="100.0" text="Unitário" />
+                        <TableColumn fx:id="colItemSubtotal" prefWidth="100.0" text="Subtotal" />
+                     </columns>
+                     <columnResizePolicy>
+                        <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                     </columnResizePolicy>
+                  </TableView>
+                  <HBox alignment="CENTER_LEFT">
+                     <children>
+                        <Button fx:id="btnRemoverItem" onAction="#removerItemSelecionado" styleClass="btn-danger-outline" text="Remover item" />
+                     </children>
+                  </HBox>
+               </children>
+            </VBox>
+         </children>
+      </VBox>
+
+      <!-- Painel Direito: Resumo da Venda e Finalização -->
+      <VBox prefWidth="360.0" spacing="16.0" styleClass="card-pane">
+         <padding>
+            <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
+         </padding>
+         <children>
+            <VBox spacing="2.0">
+               <children>
+                  <Label styleClass="form-title" text="Resumo da venda" />
+                  <Label fx:id="lblNumeroVenda" style="-fx-font-size: 13px; -fx-text-fill: #757575;" text="Nova venda em andamento" />
+               </children>
+            </VBox>
+
+            <!-- Seção Cliente -->
+            <VBox spacing="6.0">
+               <children>
+                  <Label styleClass="form-label" text="Cliente" />
+                  <HBox alignment="CENTER_LEFT" spacing="8.0">
+                     <children>
+                        <Label fx:id="lblNomeCliente" maxWidth="1.7976931348623157E308" style="-fx-text-fill: #1A1A1A; -fx-font-weight: 500;" text="Não identificado" HBox.hgrow="ALWAYS" />
+                        <Button fx:id="btnIdentificarCliente" onAction="#identificarCliente" styleClass="btn-secondary" text="Identificar cliente" />
+                     </children>
+                  </HBox>
+               </children>
+            </VBox>
+
+            <!-- Seção Receita -->
+            <VBox spacing="6.0">
+               <children>
+                  <Label styleClass="form-label" text="Receita" />
+                  <HBox alignment="CENTER_LEFT" spacing="8.0">
+                     <children>
+                        <Label fx:id="lblInfoReceita" maxWidth="1.7976931348623157E308" style="-fx-text-fill: #757575;" text="Nenhuma vinculada" HBox.hgrow="ALWAYS" />
+                        <Button fx:id="btnVincularReceita" onAction="#vincularReceita" styleClass="btn-secondary" text="Vincular receita" />
+                     </children>
+                  </HBox>
+               </children>
+            </VBox>
+
+            <!-- Responsável Farmacêutico -->
+            <VBox spacing="4.0">
+               <children>
+                  <Label styleClass="form-label" text="Responsável farmacêutico" />
+                  <ComboBox fx:id="cbFarmaceutico" maxWidth="1.7976931348623157E308" promptText="Selecionar, se necessário" />
+               </children>
+            </VBox>
+
+            <Region VBox.vgrow="ALWAYS" />
+
+            <!-- Totalização -->
+            <VBox spacing="8.0" style="-fx-border-color: #EEEEEE; -fx-border-width: 1 0 0 0; -fx-padding: 12 0 0 0;">
+               <children>
+                  <HBox alignment="CENTER_LEFT">
+                     <children>
+                        <Label style="-fx-text-fill: #757575;" text="Itens" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Label fx:id="lblTotalItens" style="-fx-font-weight: bold;" text="0" />
+                     </children>
+                  </HBox>
+                  <HBox alignment="CENTER_LEFT">
+                     <children>
+                        <Label style="-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #1A1A1A;" text="Total" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Label fx:id="lblValorTotal" style="-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #D32F2F;" text="R$ 0,00" />
+                     </children>
+                  </HBox>
+               </children>
+            </VBox>
+
+            <!-- Botões de Ação Final -->
+            <VBox spacing="8.0">
+               <children>
+                  <Button fx:id="btnConcluirVenda" maxWidth="1.7976931348623157E308" onAction="#concluirVenda" prefHeight="42.0" styleClass="btn-primary" text="Concluir venda" />
+                  <Button fx:id="btnCancelarVenda" maxWidth="1.7976931348623157E308" onAction="#cancelarVenda" prefHeight="36.0" styleClass="btn-secondary" text="Cancelar venda" />
+               </children>
+            </VBox>
+
+            <Label alignment="CENTER" maxWidth="1.7976931348623157E308" style="-fx-font-size: 11px; -fx-text-fill: #888888;" text="O estoque será atualizado ao concluir." />
+         </children>
+      </VBox>
+   </children>
+</HBox>
