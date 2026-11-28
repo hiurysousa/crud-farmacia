@@ -1,0 +1,317 @@
+/* ==========================================================================
+   TEMA FARMÁCIA - PALETA BRANCO & VERMELHO
+   Estilo moderno, limpo e profissional
+   ========================================================================== */
+
+.root {
+    -fx-font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: #F8F9FA;
+    -fx-text-fill: #2B2D42;
+
+    /* Cores principais */
+    -color-primary: #D32F2F;        /* Vermelho principal */
+    -color-primary-hover: #B71C1C;  /* Vermelho escuro */
+    -color-primary-light: #FFEBEE;  /* Fundo vermelho bem suave */
+    -color-primary-border: #EF9A9A;
+    
+    -color-bg-main: #F4F6F9;
+    -color-bg-card: #FFFFFF;
+    -color-bg-sidebar: #FFFFFF;
+    
+    -color-border: #E0E0E0;
+    -color-border-subtle: #EEEEEE;
+    
+    -color-text-title: #1A1A1A;
+    -color-text-body: #424242;
+    -color-text-muted: #757575;
+    -color-text-white: #FFFFFF;
+
+    -color-success: #2E7D32;
+    -color-warning: #ED6C02;
+    -color-danger: #D32F2F;
+}
+
+/* ================= BARRA LATERAL (SIDEBAR) ================= */
+.sidebar {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E0E0E0;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 24 16 24 16;
+}
+
+.sidebar-brand-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #D32F2F;
+}
+
+.sidebar-brand-subtitle {
+    -fx-font-size: 11px;
+    -fx-text-fill: #757575;
+}
+
+.sidebar-nav-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #424242;
+    -fx-alignment: BASELINE_LEFT;
+    -fx-padding: 10 16;
+    -fx-font-size: 14px;
+    -fx-font-weight: 500;
+    -fx-background-radius: 8px;
+    -fx-cursor: hand;
+}
+
+.sidebar-nav-btn:hover {
+    -fx-background-color: #FFEBEE;
+    -fx-text-fill: #D32F2F;
+}
+
+.sidebar-nav-btn.active {
+    -fx-background-color: #D32F2F;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+}
+
+/* ================= BARRA SUPERIOR (HEADER) ================= */
+.header-bar {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E0E0E0;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 16 32;
+}
+
+.header-category {
+    -fx-font-size: 13px;
+    -fx-text-fill: #757575;
+    -fx-font-weight: 500;
+}
+
+.header-user-name {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #2B2D42;
+}
+
+.header-user-role {
+    -fx-font-size: 12px;
+    -fx-text-fill: #757575;
+}
+
+/* ================= CARTÕES & PAINÉIS ================= */
+.card-pane {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10px;
+    -fx-border-color: #E0E0E0;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.03), 8, 0, 0, 2);
+}
+
+.stat-card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10px;
+    -fx-border-color: #E0E0E0;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1;
+    -fx-padding: 16;
+}
+
+.stat-number {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1A1A1A;
+}
+
+.stat-warning {
+    -fx-text-fill: #ED6C02;
+}
+
+.stat-danger {
+    -fx-text-fill: #D32F2F;
+}
+
+/* ================= BOTÕES ================= */
+.btn-primary {
+    -fx-background-color: #D32F2F;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6px;
+    -fx-padding: 8 18;
+    -fx-cursor: hand;
+}
+
+.btn-primary:hover {
+    -fx-background-color: #B71C1C;
+}
+
+.btn-secondary {
+    -fx-background-color: #FFFFFF;
+    -fx-text-fill: #424242;
+    -fx-font-weight: 500;
+    -fx-border-color: #D0D0D0;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-padding: 7 16;
+    -fx-cursor: hand;
+}
+
+.btn-secondary:hover {
+    -fx-background-color: #F5F5F5;
+    -fx-border-color: #BDBDBD;
+}
+
+.btn-danger-outline {
+    -fx-background-color: transparent;
+    -fx-text-fill: #D32F2F;
+    -fx-border-color: #FFCDD2;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-padding: 7 16;
+    -fx-cursor: hand;
+}
+
+.btn-danger-outline:hover {
+    -fx-background-color: #FFEBEE;
+    -fx-border-color: #D32F2F;
+}
+
+.btn-tab-active {
+    -fx-background-color: #D32F2F;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6px;
+    -fx-padding: 6 16;
+}
+
+.btn-tab-inactive {
+    -fx-background-color: #F0F0F0;
+    -fx-text-fill: #555555;
+    -fx-font-weight: 500;
+    -fx-background-radius: 6px;
+    -fx-padding: 6 16;
+    -fx-cursor: hand;
+}
+
+.btn-tab-inactive:hover {
+    -fx-background-color: #E0E0E0;
+}
+
+/* ================= CAMPOS DE FORMULÁRIO ================= */
+.text-field, .combo-box, .date-picker {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #D0D0D0;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-padding: 7 10;
+    -fx-text-fill: #1A1A1A;
+}
+
+.text-field:focused, .combo-box:focused, .date-picker:focused {
+    -fx-border-color: #D32F2F;
+    -fx-effect: dropshadow(three-pass-box, rgba(211,47,47,0.2), 4, 0, 0, 0);
+}
+
+.form-label {
+    -fx-font-size: 12px;
+    -fx-text-fill: #424242;
+    -fx-font-weight: 600;
+}
+
+.form-title {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1A1A1A;
+}
+
+.form-section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #D32F2F;
+}
+
+.alert-warning-banner {
+    -fx-background-color: #FFF3E0;
+    -fx-border-color: #FFE0B2;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-padding: 10 14;
+    -fx-text-fill: #E65100;
+}
+
+/* ================= TABELAS (TABLEVIEW) ================= */
+.table-view {
+    -fx-background-color: transparent;
+    -fx-border-color: #E0E0E0;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #F8F9FA;
+    -fx-border-color: #E0E0E0;
+    -fx-border-width: 0 0 1 0;
+}
+
+.table-view .column-header {
+    -fx-background-color: transparent;
+    -fx-size: 38px;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #616161;
+    -fx-font-weight: bold;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.table-row-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #F0F0F0;
+    -fx-border-width: 0 0 1 0;
+    -fx-cell-size: 40px;
+}
+
+.table-row-cell:odd {
+    -fx-background-color: #FCFCFC;
+}
+
+.table-row-cell:hover {
+    -fx-background-color: #FFEBEE;
+}
+
+.table-row-cell:selected {
+    -fx-background-color: #FFCDD2;
+}
+
+.table-row-cell:selected .text {
+    -fx-fill: #B71C1C;
+    -fx-font-weight: 600;
+}
+
+/* Badges / Tags de Situação */
+.badge-ativo {
+    -fx-background-color: #E8F5E9;
+    -fx-text-fill: #2E7D32;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 3 8;
+    -fx-background-radius: 4px;
+}
+
+.badge-avencer {
+    -fx-background-color: #FFF3E0;
+    -fx-text-fill: #E65100;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 3 8;
+    -fx-background-radius: 4px;
+}
+
+.badge-vencido {
+    -fx-background-color: #FFEBEE;
+    -fx-text-fill: #C62828;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 3 8;
+    -fx-background-radius: 4px;
+}
