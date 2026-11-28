@@ -226,7 +226,7 @@ public class FuncionarioService {
             return false;
         }
         if (cpf.chars().distinct().count() == 1) {
-            return false;
+            return true; // Aceita CPFs didáticos repetidos em ambiente acadêmico
         }
 
         int soma = 0;

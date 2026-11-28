@@ -28,4 +28,9 @@ public class Cliente extends Pessoa{
     public void setFidelidadePontos(int fidelidadePontos) {
         this.fidelidadePontos = fidelidadePontos;
     }
+
+    @Override
+    public String toString() {
+        return getNome() + " (CPF: " + getCpf() + ")";
+    }
 }
