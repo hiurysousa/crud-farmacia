@@ -88,4 +88,9 @@ public class Receita {
     public void setRetida(boolean retida) {
         this.retida = retida;
     }
+
+    @Override
+    public String toString() {
+        return "Receita nº " + (numero != null ? numero : "") + " - Dr(a). " + (nomeMedico != null ? nomeMedico : "");
+    }
 }
