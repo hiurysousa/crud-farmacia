@@ -135,24 +135,41 @@ public class VendaController implements Initializable {
                     return p != null ? p.getNome() + " (R$ " + p.getPreco() + ")" : "";
                 }
                 @Override
-                public Produto fromString(String s) { return null; }
+                public Produto fromString(String s) {
+                    if (s == null || s.isBlank()) return null;
+                    String termo = s.trim().toLowerCase();
+                    return cbPesquisaProduto.getItems().stream()
+                            .filter(p -> toString(p).equalsIgnoreCase(s.trim())
+                                    || (p.getNome() != null && p.getNome().toLowerCase().contains(termo))
+                                    || (p.getCodigoBarras() != null && p.getCodigoBarras().equalsIgnoreCase(s.trim())))
+                            .findFirst()
+                            .orElse(null);
+                }
             });
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            e.printStackTrace();
+        }
     }
 
     private void carregarFarmaceuticos() {
         try {
-            List<Funcionario> funcs = getFuncionarioService().listarTodos();
-            cbFarmaceutico.setItems(FXCollections.observableArrayList(funcs));
+            List<Farmaceutico> farms = getFuncionarioService().listarFarmaceuticosAtivos();
+            cbFarmaceutico.setItems(FXCollections.observableArrayList(farms));
             cbFarmaceutico.setConverter(new StringConverter<>() {
                 @Override
                 public String toString(Funcionario f) {
-                    return f != null ? f.getNome() + (f.getCargo() != null ? " - " + f.getCargo() : "") : "";
+                    if (f == null) return "";
+                    if (f instanceof Farmaceutico farm && farm.getCrf() != null) {
+                        return farm.getNome() + " (CRF: " + farm.getCrf() + ")";
+                    }
+                    return f.getNome() + (f.getCargo() != null ? " - " + f.getCargo() : "");
                 }
                 @Override
                 public Funcionario fromString(String s) { return null; }
             });
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            e.printStackTrace();
+        }
     }
 
     private void configurarSelecaoProduto() {
@@ -226,9 +243,11 @@ public class VendaController implements Initializable {
     @FXML
     public void identificarCliente() {
         try {
-            List<Cliente> clientes = getClienteService().listarTodos();
+            List<Cliente> clientes = getClienteService().listarTodos().stream()
+                    .filter(Cliente::isAtivo)
+                    .toList();
             if (clientes.isEmpty()) {
-                new Alert(Alert.AlertType.INFORMATION, "Nenhum cliente cadastrado no sistema.").showAndWait();
+                new Alert(Alert.AlertType.INFORMATION, "Nenhum cliente ativo cadastrado no sistema.").showAndWait();
                 return;
             }
 
@@ -313,6 +332,7 @@ public class VendaController implements Initializable {
         itensVenda.clear();
         cbPesquisaProduto.getSelectionModel().clearSelection();
         cbLoteDisponivel.getItems().clear();
+        cbFarmaceutico.getSelectionModel().clearSelection();
         spQtdItem.getValueFactory().setValue(1);
         lblNomeCliente.setText("Não identificado");
         clienteSelecionado = null;

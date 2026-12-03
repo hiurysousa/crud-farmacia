@@ -37,7 +37,9 @@ public class DataBase {
     }
     public static void closeResultSet(ResultSet rs){
         try {
-            rs.close();
+            if (rs != null) {
+                rs.close();
+            }
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
@@ -45,7 +47,9 @@ public class DataBase {
 
     public static void closeStatement(Statement st){
         try {
-            st.close();
+            if (st != null) {
+                st.close();
+            }
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }

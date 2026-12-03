@@ -119,14 +119,14 @@ public class EstoqueController implements Initializable {
             List<Produto> produtos = getProdutoService().listarTodos();
             List<LoteEstoque> todos = new ArrayList<>();
             for (Produto p : produtos) {
-                todos.addAll(getEstoqueService().listarLotesDisponiveis(p.getId()));
+                todos.addAll(getEstoqueService().listarPorProduto(p.getId()));
             }
-            todos.addAll(getEstoqueService().listarLotesVencidos());
             listaLotes.addAll(todos);
             listaFiltrada = new FilteredList<>(listaLotes, l -> true);
             tabelaEstoque.setItems(listaFiltrada);
-            atualizarContador();
-        } catch (Throwable ignored) {
+            filtrar();
+        } catch (Throwable e) {
+            e.printStackTrace();
             listaFiltrada = new FilteredList<>(listaLotes, l -> true);
             tabelaEstoque.setItems(listaFiltrada);
             atualizarContador();
@@ -237,7 +237,7 @@ public class EstoqueController implements Initializable {
 
         if (alert.getResult() == ButtonType.YES) {
             try {
-                loteSelecionado.setAtivo(false);
+                getEstoqueService().desativarLote(loteSelecionado.getId());
                 carregarLotes();
                 limparFormularioParaNovoLote();
             } catch (Exception ex) {
@@ -254,16 +254,14 @@ public class EstoqueController implements Initializable {
             LocalDate val = dpValidade.getValue();
             int qtd = spQuantidade.getValue();
 
+            LoteEstoque lote = new LoteEstoque(p, num, val, qtd);
+            lote.setAtivo(chkLoteAtivo.isSelected());
+
             if (loteSelecionado == null) {
-                LoteEstoque novo = new LoteEstoque(p, num, val, qtd);
-                novo.setAtivo(chkLoteAtivo.isSelected());
-                getEstoqueService().darEntradaLote(novo);
+                getEstoqueService().darEntradaLote(lote);
             } else {
-                loteSelecionado.setProduto(p);
-                loteSelecionado.setNumeroLote(num);
-                loteSelecionado.setDataValidade(val);
-                loteSelecionado.setQuantidade(qtd);
-                loteSelecionado.setAtivo(chkLoteAtivo.isSelected());
+                lote.setId(loteSelecionado.getId());
+                getEstoqueService().atualizarLote(lote);
             }
             carregarLotes();
             limparFormularioParaNovoLote();

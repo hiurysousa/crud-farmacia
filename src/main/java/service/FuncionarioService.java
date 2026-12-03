@@ -13,14 +13,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/**
- * Camada de serviço para gerenciamento de funcionários e farmacêuticos.
- */
 public class FuncionarioService {
 
     private final FuncionarioDAO funcionarioDAO;
 
-    // Padrão esperado para CRF com UF (ex: CE-12345 ou SP-123456)
+    // Padrão UF-Número (ex: CE-12345)
     private static final Pattern PADRAO_CRF = Pattern.compile("^[A-Z]{2}-\\d{3,10}$");
 
     public FuncionarioService() {
@@ -31,27 +28,20 @@ public class FuncionarioService {
         this.funcionarioDAO = Objects.requireNonNull(funcionarioDAO, "FuncionarioDAO não pode ser nulo");
     }
 
-    /**
-     * Cadastra um novo funcionário ou farmacêutico após validar os dados obrigatórios,
-     * regras de cargo/CRF e garantir a unicidade de CPF, matrícula e CRF no banco.
-     */
     public void cadastrar(Funcionario funcionario) {
         validarFuncionario(funcionario);
         normalizarDados(funcionario);
 
-        // 1. Unicidade de CPF
         Optional<Funcionario> existenteCpf = funcionarioDAO.buscarPorCpf(funcionario.getCpf());
         if (existenteCpf.isPresent()) {
             throw new RegraNegocioException("Já existe um funcionário cadastrado com o CPF informado.");
         }
 
-        // 2. Unicidade de Matrícula
         Optional<Funcionario> existenteMatricula = funcionarioDAO.buscarPorMatricula(funcionario.getMatricula());
         if (existenteMatricula.isPresent()) {
             throw new RegraNegocioException("Já existe um funcionário cadastrado com a matrícula: " + funcionario.getMatricula());
         }
 
-        // 3. Unicidade de CRF (quando for farmacêutico)
         if (funcionario instanceof Farmaceutico farmaceutico) {
             Optional<Farmaceutico> existenteCrf = funcionarioDAO.buscarPorCrf(farmaceutico.getCrf());
             if (existenteCrf.isPresent()) {
@@ -62,31 +52,26 @@ public class FuncionarioService {
         funcionarioDAO.inserir(funcionario);
     }
 
-    /**
-     * Atualiza os dados cadastrais de um funcionário ou farmacêutico existente.
-     */
     public void atualizar(Funcionario funcionario) {
-        validarFuncionario(funcionario);
+        validarCamposBasicos(funcionario);
 
         if (funcionario.getId() == null) {
             throw new ValidacaoException("O ID do funcionário é obrigatório para atualização.");
         }
-        buscarPorId(funcionario.getId()); // Garante que existe no banco
+        Funcionario existente = buscarPorId(funcionario.getId());
+        validarCpfNaAtualizacao(funcionario.getCpf(), existente.getCpf());
         normalizarDados(funcionario);
 
-        // 1. Unicidade de CPF
         Optional<Funcionario> outroCpf = funcionarioDAO.buscarPorCpf(funcionario.getCpf());
         if (outroCpf.isPresent() && !outroCpf.get().getId().equals(funcionario.getId())) {
             throw new RegraNegocioException("O CPF informado já está em uso por outro funcionário.");
         }
 
-        // 2. Unicidade de Matrícula
         Optional<Funcionario> outraMatricula = funcionarioDAO.buscarPorMatricula(funcionario.getMatricula());
         if (outraMatricula.isPresent() && !outraMatricula.get().getId().equals(funcionario.getId())) {
             throw new RegraNegocioException("A matrícula " + funcionario.getMatricula() + " já está em uso por outro funcionário.");
         }
 
-        // 3. Unicidade de CRF
         if (funcionario instanceof Farmaceutico farmaceutico) {
             Optional<Farmaceutico> outroCrf = funcionarioDAO.buscarPorCrf(farmaceutico.getCrf());
             if (outroCrf.isPresent() && !outroCrf.get().getId().equals(funcionario.getId())) {
@@ -97,9 +82,6 @@ public class FuncionarioService {
         funcionarioDAO.atualizar(funcionario);
     }
 
-    /**
-     * Desativa logicamente o funcionário (ativo = false), preservando o histórico de vendas.
-     */
     public void desativar(Long id) {
         Funcionario funcionario = buscarPorId(id);
         if (!funcionario.isAtivo()) {
@@ -136,6 +118,10 @@ public class FuncionarioService {
         return funcionarioDAO.listarTodos();
     }
 
+    public List<Farmaceutico> listarFarmaceuticosAtivos() {
+        return funcionarioDAO.listarFarmaceuticosAtivos();
+    }
+
     public List<Funcionario> buscarPorNome(String nome) {
         if (nome == null || nome.isBlank()) {
             return listarTodos();
@@ -146,20 +132,21 @@ public class FuncionarioService {
                 .toList();
     }
 
-    // =========================================================================
-    // MÉTODOS AUXILIARES DE VALIDAÇÃO E NORMALIZAÇÃO
-    // =========================================================================
-
     private void validarFuncionario(Funcionario funcionario) {
+        validarCamposBasicos(funcionario);
+        limparEValidarCpf(funcionario.getCpf());
+    }
+
+    private void validarCamposBasicos(Funcionario funcionario) {
         if (funcionario == null) {
             throw new ValidacaoException("O funcionário não pode ser nulo.");
         }
         if (funcionario.getNome() == null || funcionario.getNome().isBlank()) {
             throw new ValidacaoException("O nome do funcionário é obrigatório.");
         }
-
-        limparEValidarCpf(funcionario.getCpf());
-
+        if (funcionario.getCpf() == null || funcionario.getCpf().isBlank()) {
+            throw new ValidacaoException("O CPF do funcionário é obrigatório.");
+        }
         if (funcionario.getMatricula() == null || funcionario.getMatricula().isBlank()) {
             throw new ValidacaoException("A matrícula do funcionário é obrigatória.");
         }
@@ -167,7 +154,6 @@ public class FuncionarioService {
             throw new ValidacaoException("O cargo do funcionário é obrigatório.");
         }
 
-        // Regra de cargos: FARMACEUTICO <-> instância de Farmaceutico com CRF
         if (funcionario.getCargo() == CargoFuncionario.FARMACEUTICO) {
             if (!(funcionario instanceof Farmaceutico farmaceutico)) {
                 throw new RegraNegocioException(
@@ -177,6 +163,22 @@ public class FuncionarioService {
         } else if (funcionario instanceof Farmaceutico) {
             throw new RegraNegocioException(
                     "Uma instância de Farmaceutico deve possuir obrigatoriamente o cargo FARMACEUTICO.");
+        }
+    }
+
+    // Permite manter o CPF já salvo no banco ou alterar para outro de 11 dígitos
+    private void validarCpfNaAtualizacao(String cpfInformado, String cpfAtualBanco) {
+        String novoLimpo = somenteDigitos(cpfInformado);
+        String atualLimpo = cpfAtualBanco != null ? somenteDigitos(cpfAtualBanco) : "";
+
+        if (novoLimpo.isEmpty()) {
+            throw new ValidacaoException("O CPF do funcionário é obrigatório.");
+        }
+        if (novoLimpo.equals(atualLimpo) && novoLimpo.length() <= 11) {
+            return;
+        }
+        if (novoLimpo.length() != 11) {
+            throw new ValidacaoException("O CPF informado é inválido. Informe 11 dígitos numéricos.");
         }
     }
 

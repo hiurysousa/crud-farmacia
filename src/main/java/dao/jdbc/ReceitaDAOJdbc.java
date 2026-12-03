@@ -123,18 +123,68 @@ public class ReceitaDAOJdbc implements ReceitaDAO {
 
         String sqlReceita = "UPDATE receita SET cliente_id = ?, numero = ?, data_emissao = ?, " +
                 "nome_medico = ?, crm_medico = ?, retida = ? WHERE id = ?";
+        String sqlDeleteItens = "DELETE FROM item_receita WHERE receita_id = ?";
+        String sqlInsertItem = "INSERT INTO item_receita (receita_id, medicamento_id, quantidade_prescrita) " +
+                "VALUES (?, ?, ?)";
 
-        try (PreparedStatement ps = conn.prepareStatement(sqlReceita)) {
-            ps.setLong(1, receita.getCliente().getId());
-            ps.setString(2, receita.getNumero());
-            ps.setDate(3, Date.valueOf(receita.getDataEmissao()));
-            ps.setString(4, receita.getNomeMedico());
-            ps.setString(5, receita.getCrmMedico());
-            ps.setBoolean(6, receita.isRetida());
-            ps.setLong(7, receita.getId());
-            ps.executeUpdate();
+        boolean autoCommitOriginal = true;
+        try {
+            autoCommitOriginal = conn.getAutoCommit();
+            if (autoCommitOriginal) {
+                conn.setAutoCommit(false);
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(sqlReceita)) {
+                ps.setLong(1, receita.getCliente().getId());
+                ps.setString(2, receita.getNumero());
+                ps.setDate(3, Date.valueOf(receita.getDataEmissao()));
+                ps.setString(4, receita.getNomeMedico());
+                ps.setString(5, receita.getCrmMedico());
+                ps.setBoolean(6, receita.isRetida());
+                ps.setLong(7, receita.getId());
+                ps.executeUpdate();
+            }
+
+            List<ItemReceita> itens = receita.getItens();
+            if (itens != null && !itens.isEmpty()) {
+                try (PreparedStatement psDel = conn.prepareStatement(sqlDeleteItens)) {
+                    psDel.setLong(1, receita.getId());
+                    psDel.executeUpdate();
+                }
+
+                try (PreparedStatement psItem = conn.prepareStatement(sqlInsertItem)) {
+                    for (ItemReceita item : itens) {
+                        Objects.requireNonNull(item.getMedicamento(), "O medicamento do item da receita não pode ser nulo");
+                        Objects.requireNonNull(item.getMedicamento().getId(), "O ID do medicamento do item da receita não pode ser nulo");
+
+                        psItem.setLong(1, receita.getId());
+                        psItem.setLong(2, item.getMedicamento().getId());
+                        psItem.setInt(3, item.getQuantidadePrescrita());
+                        psItem.executeUpdate();
+                    }
+                }
+            }
+
+            if (autoCommitOriginal) {
+                conn.commit();
+            }
         } catch (SQLException e) {
+            if (autoCommitOriginal) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ex) {
+                    throw new PersistenciaException("Erro ao reverter transação", ex);
+                }
+            }
             throw new PersistenciaException("Erro ao atualizar receita: " + e.getMessage(), e);
+        } finally {
+            if (autoCommitOriginal) {
+                try {
+                    conn.setAutoCommit(true);
+                } catch (SQLException e) {
+                    throw new PersistenciaException("Erro ao restaurar auto-commit", e);
+                }
+            }
         }
     }
 

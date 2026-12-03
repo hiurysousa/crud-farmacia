@@ -103,7 +103,9 @@ public class ReceitaController implements Initializable {
 
     private void carregarCombos() {
         try {
-            List<Cliente> clientes = getClienteService().listarTodos();
+            List<Cliente> clientes = getClienteService().listarTodos().stream()
+                    .filter(Cliente::isAtivo)
+                    .toList();
             cbClienteReceita.setItems(FXCollections.observableArrayList(clientes));
             cbClienteReceita.setConverter(new StringConverter<>() {
                 @Override
@@ -215,22 +217,18 @@ public class ReceitaController implements Initializable {
             LocalDate data = dpDataEmissao.getValue();
             String medico = txtNomeMedico.getText();
             String crm = txtCrmMedico.getText();
+            boolean retida = receitaSelecionada != null && receitaSelecionada.isRetida();
 
-            Receita rec = (receitaSelecionada != null)
-                    ? receitaSelecionada
-                    : new Receita(cli, num, data, medico, crm, false);
+            Receita rec = new Receita(cli, num, data, medico, crm, retida);
+            for (ItemReceita it : itensPrescritos) {
+                rec.adicionarItem(it.getMedicamento(), it.getQuantidadePrescrita());
+            }
 
-            rec.setCliente(cli);
-            rec.setNumero(num);
-            rec.setDataEmissao(data);
-            rec.setNomeMedico(medico);
-            rec.setCrmMedico(crm);
-
-            if (rec.getId() == null) {
-                for (ItemReceita it : itensPrescritos) {
-                    rec.adicionarItem(it.getMedicamento(), it.getQuantidadePrescrita());
-                }
+            if (receitaSelecionada == null) {
                 getReceitaService().registrar(rec);
+            } else {
+                rec.setId(receitaSelecionada.getId());
+                getReceitaService().atualizar(rec);
             }
 
             carregarReceitas();

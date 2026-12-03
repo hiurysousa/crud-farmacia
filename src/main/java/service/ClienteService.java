@@ -10,9 +10,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Camada de serviço para gerenciamento de clientes e programa de fidelidade.
- */
 public class ClienteService {
 
     private final ClienteDAO clienteDAO;
@@ -25,10 +22,6 @@ public class ClienteService {
         this.clienteDAO = Objects.requireNonNull(clienteDAO, "ClienteDAO não pode ser nulo");
     }
 
-    /**
-     * Cadastra um novo cliente após validar os dados obrigatórios, o formato/dígitos do CPF
-     * e garantir que o CPF não esteja duplicado no banco.
-     */
     public void cadastrar(Cliente cliente) {
         validarCliente(cliente);
         normalizarDados(cliente);
@@ -45,16 +38,14 @@ public class ClienteService {
         clienteDAO.inserir(cliente);
     }
 
-    /**
-     * Atualiza os dados cadastrais de um cliente existente.
-     */
     public void atualizar(Cliente cliente) {
-        validarCliente(cliente);
+        validarCamposBasicos(cliente);
 
         if (cliente.getId() == null) {
             throw new ValidacaoException("O ID do cliente é obrigatório para atualização.");
         }
-        buscarPorId(cliente.getId()); // Garante que o cliente existe no banco
+        Cliente existente = buscarPorId(cliente.getId());
+        validarCpfNaAtualizacao(cliente.getCpf(), existente.getCpf());
         normalizarDados(cliente);
 
         if (cliente.getFidelidadePontos() < 0) {
@@ -69,9 +60,6 @@ public class ClienteService {
         clienteDAO.atualizar(cliente);
     }
 
-    /**
-     * Desativa logicamente o cliente (ativo = false), preservando o histórico de vendas e receitas.
-     */
     public void desativar(Long id) {
         Cliente cliente = buscarPorId(id);
         if (!cliente.isAtivo()) {
@@ -105,9 +93,6 @@ public class ClienteService {
         return clienteDAO.buscarPorNome(nome.trim());
     }
 
-    /**
-     * Adiciona pontos ao saldo de fidelidade de um cliente ativo.
-     */
     public void adicionarPontos(Long clienteId, int pontos) {
         if (pontos <= 0) {
             throw new ValidacaoException("A quantidade de pontos a adicionar deve ser maior que zero.");
@@ -122,10 +107,6 @@ public class ClienteService {
         clienteDAO.atualizar(cliente);
     }
 
-    /**
-     * Debita (resgata) pontos do saldo de fidelidade de um cliente ativo,
-     * impedindo que o saldo fique negativo.
-     */
     public void debitarPontos(Long clienteId, int pontos) {
         if (pontos <= 0) {
             throw new ValidacaoException("A quantidade de pontos a debitar deve ser maior que zero.");
@@ -145,24 +126,41 @@ public class ClienteService {
         clienteDAO.atualizar(cliente);
     }
 
-    // =========================================================================
-    // MÉTODOS AUXILIARES DE VALIDAÇÃO E NORMALIZAÇÃO
-    // =========================================================================
-
     private void validarCliente(Cliente cliente) {
+        validarCamposBasicos(cliente);
+        limparEValidarCpf(cliente.getCpf());
+    }
+
+    private void validarCamposBasicos(Cliente cliente) {
         if (cliente == null) {
             throw new ValidacaoException("O cliente não pode ser nulo.");
         }
         if (cliente.getNome() == null || cliente.getNome().isBlank()) {
             throw new ValidacaoException("O nome do cliente é obrigatório.");
         }
-        // Valida formato (11 dígitos) e dígitos verificadores do CPF
-        limparEValidarCpf(cliente.getCpf());
+        if (cliente.getCpf() == null || cliente.getCpf().isBlank()) {
+            throw new ValidacaoException("O CPF do cliente é obrigatório.");
+        }
+    }
+
+    // Permite manter o CPF já salvo no banco ou alterar para outro de 11 dígitos
+    private void validarCpfNaAtualizacao(String cpfInformado, String cpfAtualBanco) {
+        String novoLimpo = somenteDigitos(cpfInformado);
+        String atualLimpo = cpfAtualBanco != null ? somenteDigitos(cpfAtualBanco) : "";
+
+        if (novoLimpo.isEmpty()) {
+            throw new ValidacaoException("O CPF do cliente é obrigatório.");
+        }
+        if (novoLimpo.equals(atualLimpo) && novoLimpo.length() <= 11) {
+            return;
+        }
+        if (novoLimpo.length() != 11) {
+            throw new ValidacaoException("O CPF informado é inválido. Informe 11 dígitos numéricos.");
+        }
     }
 
     private void normalizarDados(Cliente cliente) {
         cliente.setNome(cliente.getNome().trim());
-        // Garante que o CPF salvo no banco tenha exatamente 11 dígitos numéricos (CHAR(11))
         cliente.setCpf(somenteDigitos(cliente.getCpf()));
 
         if (cliente.getTelefone() != null) {
@@ -175,9 +173,6 @@ public class ClienteService {
         }
     }
 
-    /**
-     * Remove pontuações (caso venham da interface com máscara) e valida os 11 dígitos e DVs.
-     */
     private String limparEValidarCpf(String cpf) {
         if (cpf == null || cpf.isBlank()) {
             throw new ValidacaoException("O CPF do cliente é obrigatório.");
@@ -194,21 +189,16 @@ public class ClienteService {
         return valor.replaceAll("\\D", "");
     }
 
-    /**
-     * Valida se o CPF possui 11 dígitos, não é uma sequência repetida (ex: 111.111.111-11)
-     * e confere ambos os dígitos verificadores (módulo 11).
-     */
     private boolean isCpfValido(String cpf) {
         if (cpf == null || cpf.length() != 11) {
             return false;
         }
 
-        // Permite cadastros didáticos/de teste (ex: 00000000000, 11111111111) ou faz validação completa
+        // Aceita sequências repetidas para facilitar testes acadêmicos
         if (cpf.chars().distinct().count() == 1) {
-            return true; // Aceita CPFs didáticos repetidos em ambiente acadêmico
+            return true;
         }
 
-        // Cálculo do 1º dígito verificador
         int soma = 0;
         for (int i = 0; i < 9; i++) {
             int num = cpf.charAt(i) - '0';
@@ -221,7 +211,6 @@ public class ClienteService {
             return false;
         }
 
-        // Cálculo do 2º dígito verificador
         soma = 0;
         for (int i = 0; i < 10; i++) {
             int num = cpf.charAt(i) - '0';

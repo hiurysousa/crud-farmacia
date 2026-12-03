@@ -19,16 +19,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * Camada de serviço para registro, validação e controle de retenção de receitas médicas.
- */
 public class ReceitaService {
 
     private final ReceitaDAO receitaDAO;
     private final ClienteDAO clienteDAO;
     private final ProdutoDAO produtoDAO;
 
-    // Padrão esperado para CRM com UF (ex: CRM-CE 12345 ou CE-12345)
+    // Padrão CRM com UF (ex: CRM-CE 12345 ou CE-12345)
     private static final Pattern PADRAO_CRM = Pattern.compile("^(?:CRM[-\\s]?)?[A-Z]{2}[-\\s]?\\d{3,10}$");
 
     public ReceitaService() {
@@ -45,17 +42,10 @@ public class ReceitaService {
         this.produtoDAO = Objects.requireNonNull(produtoDAO, "ProdutoDAO não pode ser nulo");
     }
 
-    /**
-     * Registra uma nova receita médica após validar:
-     * - Existência e situação ativa do cliente;
-     * - Dados do médico e formato do CRM com UF;
-     * - Presença de pelo menos 1 medicamento válido com quantidade > 0 (sem duplicidade na mesma receita).
-     */
     public void registrar(Receita receita) {
         validarReceita(receita);
         normalizarDados(receita);
 
-        // 1. Garante que o cliente associado existe e está ativo
         Cliente cliente = clienteDAO.buscarPorId(receita.getCliente().getId())
                 .orElseThrow(() -> new RegraNegocioException("Cliente associado à receita não foi encontrado."));
 
@@ -63,16 +53,35 @@ public class ReceitaService {
             throw new RegraNegocioException("Não é possível registrar receita para um cliente desativado.");
         }
 
-        // 2. Garante que todos os medicamentos prescritos existem no catálogo e são medicamentos válidos
         validarItensNoBanco(receita.getItens());
 
         receitaDAO.inserir(receita);
     }
 
-    /**
-     * Marca a receita como retida (retida = true) após sua utilização em venda,
-     * impedindo a reutilização indevida de uma receita já retida.
-     */
+    public void atualizar(Receita receita) {
+        validarReceita(receita);
+        if (receita.getId() == null) {
+            throw new ValidacaoException("O ID da receita é obrigatório para atualização.");
+        }
+
+        Receita existente = buscarPorId(receita.getId());
+        if (existente.isRetida()) {
+            throw new RegraNegocioException("Não é possível alterar uma receita que já foi retida em venda.");
+        }
+
+        normalizarDados(receita);
+
+        Cliente cliente = clienteDAO.buscarPorId(receita.getCliente().getId())
+                .orElseThrow(() -> new RegraNegocioException("Cliente associado à receita não foi encontrado."));
+        if (!cliente.isAtivo()) {
+            throw new RegraNegocioException("Não é possível associar receita a um cliente desativado.");
+        }
+
+        validarItensNoBanco(receita.getItens());
+
+        receitaDAO.atualizar(receita);
+    }
+
     public void reterReceita(Long receitaId) {
         Receita receita = buscarPorId(receitaId);
 
@@ -84,9 +93,6 @@ public class ReceitaService {
         receitaDAO.atualizar(receita);
     }
 
-    /**
-     * Verifica se uma receita está apta para uso em uma venda (existe, pertence ao cliente e não está retida).
-     */
     public void validarParaVenda(Long receitaId, Long clienteId) {
         if (clienteId == null) {
             throw new RegraNegocioException("Vendas com receita exigem um cliente identificado.");
@@ -121,10 +127,6 @@ public class ReceitaService {
     public List<Receita> listarTodas() {
         return receitaDAO.listarTodas();
     }
-
-    // =========================================================================
-    // MÉTODOS AUXILIARES DE VALIDAÇÃO E NORMALIZAÇÃO
-    // =========================================================================
 
     private void validarReceita(Receita receita) {
         if (receita == null) {

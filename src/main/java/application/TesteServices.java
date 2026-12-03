@@ -45,9 +45,7 @@ public class TesteServices {
             ReceitaService receitaService = new ReceitaService();
             VendaService vendaService = new VendaService();
 
-            // =========================================================================
             // 1. PRODUTOS: VALIDAÇÃO DE PREÇO NEGATIVO
-            // =========================================================================
             System.out.println("=== 1. TESTE: VALIDAÇÃO DE CADASTRAMENTO DE MEDICAMENTO (PREÇO NEGATIVO) ===");
             try {
                 Medicamento medInvalido = new Medicamento("Remédio Inválido", "Lab", new BigDecimal("-10.00"), "000" + sufixo);
@@ -57,14 +55,12 @@ public class TesteServices {
                 medInvalido.setCategoriaRegulatoria(CategoriaRegulatoria.LIVRE);
 
                 produtoService.cadastrar(medInvalido);
-                System.err.println("❌ Falha: Deveria ter barrado preço negativo!");
+                System.err.println("Erro: Deveria ter barrado preço negativo!");
             } catch (ValidacaoException e) {
                 System.out.println(" Sucesso! Bloqueou preço negativo: " + e.getMessage());
             }
 
-            // =========================================================================
             // 2. PRODUTOS: CÓDIGO DE BARRAS NÃO NUMÉRICO
-            // =========================================================================
             System.out.println("\n=== 2. TESTE: VALIDAÇÃO CADASTRAMENTO DE MEDICAMENTO (CÓDIGO DE BARRAS NÃO NUMÉRICO) ===");
             try {
                 Medicamento medCodigoInvalido = new Medicamento("Remédio Barcode", "Lab", new BigDecimal("10.00"), "ABC-123");
@@ -74,14 +70,12 @@ public class TesteServices {
                 medCodigoInvalido.setCategoriaRegulatoria(CategoriaRegulatoria.LIVRE);
 
                 produtoService.cadastrar(medCodigoInvalido);
-                System.err.println("❌ Falha: Deveria ter barrado código de barras com letras!");
+                System.err.println("Erro: Deveria ter barrado código de barras com letras!");
             } catch (ValidacaoException e) {
                 System.out.println(" Sucesso! Bloqueou código não numérico: " + e.getMessage());
             }
 
-            // =========================================================================
             // 3. PRODUTOS: CADASTRO COM NORMALIZAÇÃO (TRIM) E DUPLICIDADE
-            // =========================================================================
             System.out.println("\n=== 3. TESTE: CADASTRO COM NORMALIZAÇÃO (TRIM) E DUPLICIDADE ===");
             String codigoBarras = "789" + sufixo;
             Medicamento dipirona = new Medicamento("   Dipirona 500mg   ", "  EMS  ", new BigDecimal("15.50"), "  " + codigoBarras + "  ");
@@ -102,19 +96,17 @@ public class TesteServices {
                 dipironaClone.setCategoriaRegulatoria(CategoriaRegulatoria.LIVRE);
 
                 produtoService.cadastrar(dipironaClone);
-                System.err.println("❌ Falha: Deveria ter barrado código duplicado!");
+                System.err.println("Erro: Deveria ter barrado código duplicado!");
             } catch (RegraNegocioException e) {
                 System.out.println(" Sucesso! Bloqueou código duplicado: " + e.getMessage());
             }
 
-            // =========================================================================
             // 4. ESTOQUE: ENTRADA DE LOTES E VALIDAÇÃO DE DATA PASSADA
-            // =========================================================================
             System.out.println("\n=== 4. TESTE: ENTRADA DE LOTES E VALIDAÇÃO DE DATA PASSADA ===");
             try {
                 LoteEstoque loteVencido = new LoteEstoque(dipirona, "VENCIDO-" + sufixo, LocalDate.now().minusDays(5), 10);
                 estoqueService.darEntradaLote(loteVencido);
-                System.err.println("❌ Falha: Deveria ter barrado lote vencido!");
+                System.err.println("Erro: Deveria ter barrado lote vencido!");
             } catch (RegraNegocioException e) {
                 System.out.println(" Sucesso! Bloqueou lote vencido: " + e.getMessage());
             }
@@ -128,9 +120,7 @@ public class TesteServices {
             int saldoInicial = estoqueService.consultarSaldoDisponivel(dipirona.getId());
             System.out.println(" Estoque total inicial: " + saldoInicial + " unidades (10 do lote 1 + 30 do lote 2)");
 
-            // =========================================================================
             // 5. ESTOQUE: ALGORITMO FEFO EM AÇÃO (BAIXA DE 15 UNIDADES)
-            // =========================================================================
             System.out.println("\n=== 5. TESTE: ALGORITMO FEFO EM AÇÃO (BAIXA DE 15 UNIDADES) ===");
             List<AlocacaoLote> alocacoes = estoqueService.baixarEstoqueFefo(dipirona.getId(), 15);
             for (AlocacaoLote aloc : alocacoes) {
@@ -141,33 +131,27 @@ public class TesteServices {
             int saldoAposBaixa = estoqueService.consultarSaldoDisponivel(dipirona.getId());
             System.out.println(" Novo saldo em estoque: " + saldoAposBaixa + " unidades (esperado: 25)");
 
-            // =========================================================================
             // 6. ESTOQUE: TENTATIVA DE BAIXA COM ESTOQUE INSUFICIENTE
-            // =========================================================================
             System.out.println("\n=== 6. TESTE: BAIXA COM ESTOQUE INSUFICIENTE ===");
             try {
                 estoqueService.baixarEstoqueFefo(dipirona.getId(), 50);
-                System.err.println("❌ Falha: Deveria ter barrado estoque insuficiente!");
+                System.err.println("Erro: Deveria ter barrado estoque insuficiente!");
             } catch (RegraNegocioException e) {
                 System.out.println(" Sucesso! Bloqueou estoque insuficiente: " + e.getMessage());
             }
 
-            // =========================================================================
             // 7. ESTOQUE: ESTORNO DE ESTOQUE
-            // =========================================================================
             System.out.println("\n=== 7. TESTE: ESTORNO DE ESTOQUE ===");
             estoqueService.estornarEstoque(loteMaisLonge.getId(), 5);
             int saldoAposEstorno = estoqueService.consultarSaldoDisponivel(dipirona.getId());
             System.out.println(" Saldo após estorno de 5 unidades: " + saldoAposEstorno + " unidades (esperado: 30)");
 
-            // =========================================================================
             // 8. CLIENTE SERVICE: VALIDAÇÃO DE CPF E FIDELIDADE
-            // =========================================================================
             System.out.println("\n=== 8. TESTE: CLIENTE SERVICE (CPF E PONTOS) ===");
             try {
                 Cliente clienteInvalido = new Cliente("Teste Inválido", "12345678900");
                 clienteService.cadastrar(clienteInvalido);
-                System.err.println("❌ Falha: Deveria ter barrado CPF com dígitos inválidos!");
+                System.err.println("Erro: Deveria ter barrado CPF com dígitos inválidos!");
             } catch (ValidacaoException e) {
                 System.out.println(" Sucesso! Bloqueou CPF inválido: " + e.getMessage());
             }
@@ -183,7 +167,7 @@ public class TesteServices {
             try {
                 Cliente clienteDuplicado = new Cliente("Outra Maria", cpfCliente);
                 clienteService.cadastrar(clienteDuplicado);
-                System.err.println("❌ Falha: Deveria ter barrado CPF duplicado!");
+                System.err.println("Erro: Deveria ter barrado CPF duplicado!");
             } catch (RegraNegocioException e) {
                 System.out.println(" Sucesso! Bloqueou CPF duplicado: " + e.getMessage());
             }
@@ -193,16 +177,14 @@ public class TesteServices {
             Cliente clienteAtualizado = clienteService.buscarPorId(clienteValido.getId());
             System.out.println(" Pontos de fidelidade atualizados: " + clienteAtualizado.getFidelidadePontos() + " (esperado: 15)");
 
-            // =========================================================================
             // 9. FUNCIONARIO SERVICE: CARGOS, MATRÍCULA E CRF DO FARMACÊUTICO
-            // =========================================================================
             System.out.println("\n=== 9. TESTE: FUNCIONARIO SERVICE (CARGO E CRF) ===");
             try {
                 Funcionario atendenteInvalido = new Funcionario("João Silva", gerarCpfValido(seed + 1));
                 atendenteInvalido.setMatricula("MAT-" + sufixo);
                 atendenteInvalido.setCargo(CargoFuncionario.FARMACEUTICO); // Cargo Farmacêutico exige classe Farmaceutico
                 funcionarioService.cadastrar(atendenteInvalido);
-                System.err.println("❌ Falha: Deveria ter barrado Farmacêutico sem ser subclasse Farmaceutico!");
+                System.err.println("Erro: Deveria ter barrado Farmacêutico sem ser subclasse Farmaceutico!");
             } catch (RegraNegocioException e) {
                 System.out.println(" Sucesso! Bloqueou funcionário farmacêutico sem classe adequada: " + e.getMessage());
             }
@@ -211,7 +193,7 @@ public class TesteServices {
                 Farmaceutico farmCrfInvalido = new Farmaceutico("Dr. Pedro", gerarCpfValido(seed + 2), "12345"); // CRF sem UF
                 farmCrfInvalido.setMatricula("FRM-INV-" + sufixo);
                 funcionarioService.cadastrar(farmCrfInvalido);
-                System.err.println("❌ Falha: Deveria ter barrado CRF sem UF!");
+                System.err.println("Erro: Deveria ter barrado CRF sem UF!");
             } catch (ValidacaoException e) {
                 System.out.println(" Sucesso! Bloqueou CRF fora do padrão: " + e.getMessage());
             }
@@ -229,9 +211,7 @@ public class TesteServices {
             funcionarioService.cadastrar(farmaceutico);
             System.out.println(" Farmacêutico cadastrado com ID: " + farmaceutico.getId() + " | CRF: " + farmaceutico.getCrf());
 
-            // =========================================================================
             // 10. RECEITA SERVICE: PRESCRIÇÃO E VALIDAÇÕES
-            // =========================================================================
             System.out.println("\n=== 10. TESTE: RECEITA SERVICE ===");
             Medicamento clonazepam = new Medicamento("Clonazepam 2mg", "Roche", new BigDecimal("35.00"), "78930" + sufixo);
             clonazepam.setPrincipioAtivo("Clonazepam");
@@ -257,9 +237,7 @@ public class TesteServices {
             receitaService.registrar(receita);
             System.out.println(" Receita registrada com ID: " + receita.getId() + " | Médico: " + receita.getNomeMedico());
 
-            // =========================================================================
             // 11. VENDA SERVICE: REGRAS REGULATÓRIAS, TRANSAÇÃO ATÔMICA E CANCELAMENTO
-            // =========================================================================
             System.out.println("\n=== 11. TESTE: VENDA SERVICE (REGRAS REGULATÓRIAS E TRANSAÇÃO) ===");
 
             // Cenário A: Tentar vender controlado SEM receita médica -> DEVE BARRAR
@@ -274,7 +252,7 @@ public class TesteServices {
                 vendaSemReceita.setItens(List.of(itemSemReceita));
 
                 vendaService.finalizarVenda(vendaSemReceita);
-                System.err.println("❌ Falha: Deveria ter barrado medicamento controlado sem receita médica!");
+                System.err.println("Erro: Deveria ter barrado medicamento controlado sem receita médica!");
             } catch (RegraNegocioException e) {
                 System.out.println(" Sucesso! Bloqueou controlado sem receita: " + e.getMessage());
             }
@@ -292,7 +270,7 @@ public class TesteServices {
                 vendaSemFarm.setItens(List.of(itemSemFarm));
 
                 vendaService.finalizarVenda(vendaSemFarm);
-                System.err.println("❌ Falha: Deveria ter barrado venda de controlado sem farmacêutico!");
+                System.err.println("Erro: Deveria ter barrado venda de controlado sem farmacêutico!");
             } catch (RegraNegocioException e) {
                 System.out.println(" Sucesso! Bloqueou controlado sem farmacêutico: " + e.getMessage());
             }
@@ -343,10 +321,10 @@ public class TesteServices {
             System.out.println(" Estoque de Clonazepam estornado: " + estoqueClonDepois + " -> " + estoqueClonEstornado + " (devolveu 2 un)");
             System.out.println(" Pontos de fidelidade estornados: " + clientePosVenda.getFidelidadePontos() + " -> " + clienteAposCancel.getFidelidadePontos());
 
-            System.out.println("\n🎉🎉 TODOS OS TESTES DE REGRAS, SERVICES E TRANSAÇÃO PASSARAM COM SUCESSO! 🎉🎉");
+            System.out.println("\nTODOS OS TESTES DE REGRAS, SERVICES E TRANSAÇÃO PASSARAM COM SUCESSO!");
 
         } catch (Exception e) {
-            System.err.println("❌ Erro inesperado: " + e.getMessage());
+            System.err.println("Erro inesperado: " + e.getMessage());
             e.printStackTrace();
         } finally {
             DataBase.closeConnection();

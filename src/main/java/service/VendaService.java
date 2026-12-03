@@ -35,13 +35,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Camada de serviço responsável pela orquestração transacional das vendas,
- * validação regulatória, congelamento de preços, baixa FEFO e cancelamento.
- */
 public class VendaService {
 
-    // Regra de fidelidade: 1 ponto acumulado a cada R$ 10,00 em compras
+    // 1 ponto a cada R$ 10,00
     private static final BigDecimal REAIS_POR_PONTO = new BigDecimal("10.00");
 
     private final VendaDAO vendaDAO;
@@ -72,21 +68,10 @@ public class VendaService {
         this.receitaDAO = Objects.requireNonNull(receitaDAO, "ReceitaDAO não pode ser nulo");
     }
 
-    /**
-     * Realiza o fechamento completo de uma venda de forma atômica:
-     * 1. Valida envolvidos (funcionário, cliente opcional, itens).
-     * 2. Aplica regras regulatórias (receita simples, retenção, controlado + farmacêutico).
-     * 3. Congela os preços vigentes do catálogo e recalcula subtotais e total com BigDecimal.
-     * 4. Dentro de uma única transação:
-     *    - Baixa estoque via FEFO (gerando um ItemVenda por lote alocado);
-     *    - Grava a Venda e os ItemVenda;
-     *    - Marca a Receita como retida (quando aplicável);
-     *    - Credita pontos de fidelidade ao Cliente (quando identificado).
-     */
+    // Finaliza a venda em transação única: baixa FEFO, grava venda/itens, retém receita e credita pontos
     public Venda finalizarVenda(Venda venda) {
         validarEstruturaBasica(venda);
 
-        // 1. Validar Funcionário (vendedor obrigatório e ativo)
         Funcionario vendedor = funcionarioDAO.buscarPorId(venda.getFuncionario().getId())
                 .orElseThrow(() -> new RegraNegocioException("Funcionário vendedor não encontrado."));
         if (!vendedor.isAtivo()) {
@@ -94,7 +79,6 @@ public class VendaService {
         }
         venda.setFuncionario(vendedor);
 
-        // 2. Validar Cliente (opcional na venda anônima, obrigatório se houver receita)
         Cliente cliente = null;
         if (venda.getCliente() != null && venda.getCliente().getId() != null) {
             cliente = clienteDAO.buscarPorId(venda.getCliente().getId())
@@ -107,7 +91,7 @@ public class VendaService {
             venda.setCliente(null);
         }
 
-        // 3. Agrupar quantidades solicitadas por produto e carregar catálogo atualizado do banco
+        // Agrupa quantidades por produto e carrega preços atuais do catálogo
         Map<Long, Integer> qtdPorProduto = new HashMap<>();
         Map<Long, Produto> produtosCatalogo = new HashMap<>();
 
@@ -132,7 +116,7 @@ public class VendaService {
             qtdPorProduto.merge(prodId, item.getQuantidade(), Integer::sum);
         }
 
-        // 4. Validar Regras Regulatórias (Receita Simples, Retenção e Controlado)
+        // Regras regulatórias (receita, retenção e farmacêutico responsável)
         boolean exigeReceita = false;
         boolean exigeRetencao = false;
         boolean exigeFarmaceutico = false;
@@ -158,7 +142,6 @@ public class VendaService {
             receitaValidada = validarReceitaParaItens(venda, cliente, qtdPorProduto, produtosCatalogo);
             venda.setReceita(receitaValidada);
         } else if (venda.getReceita() != null && venda.getReceita().getId() != null) {
-            // Caso o operador tenha vinculado uma receita opcionalmente, valida compatibilidade
             receitaValidada = validarReceitaParaItens(venda, cliente, qtdPorProduto, produtosCatalogo);
             venda.setReceita(receitaValidada);
         } else {
@@ -173,7 +156,6 @@ public class VendaService {
             venda.setFarmaceutico(null);
         }
 
-        // 5. Orquestração Transacional Atômica
         final Cliente clienteFinal = cliente;
         final Receita receitaFinal = receitaValidada;
         final boolean deveReterReceita = exigeRetencao && receitaValidada != null;
@@ -183,8 +165,6 @@ public class VendaService {
             conn = DataBase.getConnection();
             conn.setAutoCommit(false);
 
-            // Instancia DAOs vinculados à mesma conexão transacional (se o DaoFactory suportar)
-            // Caso seus DAOs usem ConnectionProvider/ThreadLocal, basta usar os atributos da classe.
             LoteEstoqueDAO txLoteDAO = DaoFactory.createLoteEstoqueDAO(conn);
             VendaDAO txVendaDAO = DaoFactory.createVendaDAO(conn);
             ReceitaDAO txReceitaDAO = DaoFactory.createReceitaDAO(conn);
@@ -193,7 +173,7 @@ public class VendaService {
             List<ItemVenda> itensFinaisCongelados = new ArrayList<>();
             BigDecimal valorTotalVenda = BigDecimal.ZERO;
 
-            // Baixa estoque FEFO e congela preço unitário de cada lote utilizado
+            // Baixa FEFO e congelamento do preço unitário
             for (Map.Entry<Long, Integer> entry : qtdPorProduto.entrySet()) {
                 Long produtoId = entry.getKey();
                 int quantidadeNecessaria = entry.getValue();
@@ -207,7 +187,6 @@ public class VendaService {
                             + "'. Disponível: " + saldoTotal + ", Solicitado: " + quantidadeNecessaria);
                 }
 
-                // Preço unitário congelado no momento da venda
                 BigDecimal precoUnitario = produto.getPreco().setScale(2, RoundingMode.HALF_UP);
                 int restante = quantidadeNecessaria;
 
@@ -237,22 +216,18 @@ public class VendaService {
                 }
             }
 
-            // Prepara dados finais da Venda
             venda.setDataHora(LocalDateTime.now());
             venda.setStatus(StatusVenda.CONCLUIDA);
             venda.setItens(itensFinaisCongelados);
             venda.setValorTotal(valorTotalVenda.setScale(2, RoundingMode.HALF_UP));
 
-            // Persiste Venda e seus Itens
             txVendaDAO.inserir(venda);
 
-            // Marca retenção da receita se exigido pela categoria regulatória
             if (deveReterReceita) {
                 receitaFinal.setRetida(true);
                 txReceitaDAO.atualizar(receitaFinal);
             }
 
-            // Credita pontos de fidelidade se houver cliente identificado
             if (clienteFinal != null) {
                 int pontosGanhos = calcularPontosFidelidade(valorTotalVenda);
                 if (pontosGanhos > 0) {
@@ -275,12 +250,7 @@ public class VendaService {
         }
     }
 
-    /**
-     * Cancela uma venda concluída de forma atômica, preservando o histórico:
-     * - Altera status para CANCELADA;
-     * - Estorna as quantidades aos respectivos lotes originais;
-     * - Abate os pontos de fidelidade creditados naquela venda (sem deixar saldo negativo).
-     */
+    // Cancela a venda em transação: estorna lotes, abate pontos e altera status para CANCELADA
     public void cancelarVenda(Long vendaId) {
         if (vendaId == null) {
             throw new ValidacaoException("O ID da venda não pode ser nulo.");
@@ -305,7 +275,6 @@ public class VendaService {
             LoteEstoqueDAO txLoteDAO = DaoFactory.createLoteEstoqueDAO(conn);
             ClienteDAO txClienteDAO = DaoFactory.createClienteDAO(conn);
 
-            // 1. Devolve as quantidades para cada lote utilizado na venda
             if (venda.getItens() != null) {
                 for (ItemVenda item : venda.getItens()) {
                     LoteEstoque lote = txLoteDAO.buscarPorId(item.getLote().getId())
@@ -317,7 +286,6 @@ public class VendaService {
                 }
             }
 
-            // 2. Abate os pontos de fidelidade ganhos nesta venda (se houve cliente identificado)
             if (venda.getCliente() != null && venda.getCliente().getId() != null) {
                 Cliente cliente = txClienteDAO.buscarPorId(venda.getCliente().getId())
                         .orElseThrow(() -> new RegraNegocioException("Cliente da venda não encontrado para estorno de pontos."));
@@ -328,7 +296,6 @@ public class VendaService {
                 txClienteDAO.atualizar(cliente);
             }
 
-            // 3. Atualiza status para CANCELADA mantendo histórico intacto
             venda.setStatus(StatusVenda.CANCELADA);
             txVendaDAO.atualizarStatus(venda.getId(), StatusVenda.CANCELADA);
 
@@ -357,9 +324,12 @@ public class VendaService {
         return vendaDAO.listarTodas();
     }
 
-    // =========================================================================
-    // MÉTODOS AUXILIARES DE VALIDAÇÃO E CÁLCULO
-    // =========================================================================
+    public List<Venda> listarPorPeriodo(LocalDateTime inicio, LocalDateTime fim) {
+        if (inicio == null || fim == null) {
+            throw new ValidacaoException("As datas de início e fim são obrigatórias.");
+        }
+        return vendaDAO.listarPorPeriodo(inicio, fim);
+    }
 
     private void validarEstruturaBasica(Venda venda) {
         if (venda == null) {

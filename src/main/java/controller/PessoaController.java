@@ -87,10 +87,23 @@ public class PessoaController implements Initializable {
     @Override
     public void initialize(URL url, ResourceBundle resourceBundle) {
         cbCargoFuncionario.setItems(FXCollections.observableArrayList(CargoFuncionario.values()));
+        cbCargoFuncionario.valueProperty().addListener((obs, oldCargo, newCargo) -> atualizarVisibilidadeCrf(newCargo));
+        atualizarVisibilidadeCrf(null);
         configurarColunas();
         carregarDados();
         configurarFiltros();
         configurarSelecoes();
+    }
+
+    private void atualizarVisibilidadeCrf(CargoFuncionario cargo) {
+        boolean mostrarCrf = cargo == CargoFuncionario.FARMACEUTICO;
+        if (boxRegistroCrf != null) {
+            boxRegistroCrf.setVisible(mostrarCrf);
+            boxRegistroCrf.setManaged(mostrarCrf);
+        }
+        if (!mostrarCrf && txtCrf != null) {
+            txtCrf.clear();
+        }
     }
 
     private void configurarColunas() {
@@ -278,12 +291,19 @@ public class PessoaController implements Initializable {
             boolean ativo = chkPessoaAtivo.isSelected();
 
             if (modoCliente) {
-                Cliente c = clienteSelecionado != null ? clienteSelecionado : new Cliente(nome, cpf);
-                c.setNome(nome);
-                c.setCpf(cpf);
+                Cliente c = new Cliente(nome, cpf);
+                if (clienteSelecionado != null) {
+                    c.setId(clienteSelecionado.getId());
+                }
                 c.setTelefone(tel);
                 c.setEndereco(txtEnderecoCliente.getText());
-                int pontos = txtPontosFidelidade.getText().isEmpty() ? 0 : Integer.parseInt(txtPontosFidelidade.getText());
+                String pontosTexto = txtPontosFidelidade.getText() != null ? txtPontosFidelidade.getText().trim() : "";
+                int pontos;
+                try {
+                    pontos = pontosTexto.isEmpty() ? 0 : Integer.parseInt(pontosTexto);
+                } catch (NumberFormatException nfe) {
+                    throw new IllegalArgumentException("Os pontos de fidelidade devem ser um número inteiro válido.");
+                }
                 c.setFidelidadePontos(pontos);
                 c.setAtivo(ativo);
 
@@ -293,16 +313,12 @@ public class PessoaController implements Initializable {
                 CargoFuncionario cargo = cbCargoFuncionario.getValue();
                 Funcionario f;
                 if (cargo == CargoFuncionario.FARMACEUTICO) {
-                    Farmaceutico farm = (funcionarioSelecionado instanceof Farmaceutico ff)
-                            ? ff : new Farmaceutico(nome, cpf, txtCrf.getText());
-                    farm.setNome(nome);
-                    farm.setCpf(cpf);
-                    farm.setCrf(txtCrf.getText());
-                    f = farm;
+                    f = new Farmaceutico(nome, cpf, txtCrf.getText());
                 } else {
-                    f = funcionarioSelecionado != null ? funcionarioSelecionado : new Funcionario(nome, cpf);
-                    f.setNome(nome);
-                    f.setCpf(cpf);
+                    f = new Funcionario(nome, cpf);
+                }
+                if (funcionarioSelecionado != null) {
+                    f.setId(funcionarioSelecionado.getId());
                 }
                 f.setTelefone(tel);
                 f.setMatricula(txtMatricula.getText());

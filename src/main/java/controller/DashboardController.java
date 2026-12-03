@@ -12,11 +12,15 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import model.LoteEstoque;
 import model.Produto;
+import model.Venda;
+import model.enums.StatusVenda;
 import service.EstoqueService;
 import service.ProdutoService;
+import service.VendaService;
 
 import java.net.URL;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +47,7 @@ public class DashboardController implements Initializable {
 
     private EstoqueService estoqueService;
     private ProdutoService produtoService;
+    private VendaService vendaService;
     private final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     @Override
@@ -63,6 +68,13 @@ public class DashboardController implements Initializable {
             produtoService = new ProdutoService();
         }
         return produtoService;
+    }
+
+    private VendaService getVendaService() {
+        if (vendaService == null) {
+            vendaService = new VendaService();
+        }
+        return vendaService;
     }
 
     private void configurarColunas() {
@@ -104,16 +116,29 @@ public class DashboardController implements Initializable {
         try {
             List<Produto> produtos = getProdutoService().listarTodos();
             List<LoteEstoque> todos = new ArrayList<>();
+            long countProdutosSemEstoque = 0;
+
             for (Produto p : produtos) {
-                todos.addAll(getEstoqueService().listarLotesDisponiveis(p.getId()));
+                List<LoteEstoque> lotesDoProduto = getEstoqueService().listarPorProduto(p.getId());
+                todos.addAll(lotesDoProduto);
+
+                int saldoDisponivel = lotesDoProduto.stream()
+                        .filter(l -> l.isAtivo()
+                                && l.getQuantidade() > 0
+                                && l.getDataValidade() != null
+                                && !l.getDataValidade().isBefore(LocalDate.now()))
+                        .mapToInt(LoteEstoque::getQuantidade)
+                        .sum();
+                if (saldoDisponivel <= 0) {
+                    countProdutosSemEstoque++;
+                }
             }
-            todos.addAll(getEstoqueService().listarLotesVencidos());
 
             ObservableList<LoteEstoque> obsAlertas = FXCollections.observableArrayList();
             long countAVencer = 0;
-            long countSemEstoque = 0;
 
             for (LoteEstoque l : todos) {
+                if (!l.isAtivo()) continue;
                 LocalDate val = l.getDataValidade();
                 boolean vencido = val != null && val.isBefore(LocalDate.now());
                 boolean aVencer = val != null && !vencido && val.isBefore(LocalDate.now().plusDays(30));
@@ -122,14 +147,23 @@ public class DashboardController implements Initializable {
                     obsAlertas.add(l);
                 }
                 if (aVencer) countAVencer++;
-                if (l.getQuantidade() <= 0) countSemEstoque++;
             }
+
+            LocalDate hoje = LocalDate.now();
+            List<Venda> vendasHoje = getVendaService().listarPorPeriodo(
+                    hoje.atStartOfDay(),
+                    hoje.atTime(LocalTime.MAX)
+            );
+            long totalVendasHoje = vendasHoje.stream()
+                    .filter(v -> v.getStatus() == StatusVenda.CONCLUIDA)
+                    .count();
 
             tabelaAlertas.setItems(obsAlertas);
             lblLotesAVencer.setText(String.valueOf(countAVencer));
-            lblProdutosSemEstoque.setText(String.valueOf(countSemEstoque));
-            lblTotalVendasHoje.setText("0");
+            lblProdutosSemEstoque.setText(String.valueOf(countProdutosSemEstoque));
+            lblTotalVendasHoje.setText(String.valueOf(totalVendasHoje));
         } catch (Throwable e) {
+            e.printStackTrace();
             // Se o banco não estiver configurado no momento, mantém a interface aberta sem travar
             lblTotalVendasHoje.setText("0");
             lblLotesAVencer.setText("0");

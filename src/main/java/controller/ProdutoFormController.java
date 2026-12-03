@@ -51,7 +51,14 @@ public class ProdutoFormController implements Initializable {
     private boolean isMedicamento = true;
     private Produto produtoEmEdicao;
     private ProdutoController produtoController;
-    private final ProdutoService produtoService = new ProdutoService();
+    private ProdutoService produtoService;
+
+    private ProdutoService getProdutoService() {
+        if (produtoService == null) {
+            produtoService = new ProdutoService();
+        }
+        return produtoService;
+    }
 
     @Override
     public void initialize(URL url, ResourceBundle resourceBundle) {
@@ -89,6 +96,10 @@ public class ProdutoFormController implements Initializable {
                 cbCategoriaUso.setValue(cos.getCategoriaUso());
                 chkHipoalergenico.setSelected(cos.isHipoalergenico());
             }
+
+            // Impede troca de tipo (Medicamento <-> Cosmético) durante a edição de um produto já salvo
+            btnAbaMedicamento.setDisable(true);
+            btnAbaCosmetico.setDisable(true);
         }
     }
 
@@ -139,7 +150,14 @@ public class ProdutoFormController implements Initializable {
     @FXML
     public void salvarProduto() {
         try {
-            BigDecimal preco = new BigDecimal(txtPrecoVenda.getText().trim().replace(",", "."));
+            String precoTexto = txtPrecoVenda.getText() != null ? txtPrecoVenda.getText().trim().replace(",", ".") : "";
+            BigDecimal preco;
+            try {
+                preco = new BigDecimal(precoTexto);
+            } catch (NumberFormatException nfe) {
+                throw new IllegalArgumentException("Informe um preço de venda numérico válido (ex: 19,90).");
+            }
+
             String nome = txtNome.getText();
             String codBarras = txtCodigoBarras.getText();
             String fabricante = txtFabricante.getText();
@@ -147,12 +165,7 @@ public class ProdutoFormController implements Initializable {
             Produto p;
 
             if (isMedicamento) {
-                Medicamento med = (produtoEmEdicao instanceof Medicamento mm)
-                        ? mm : new Medicamento(nome, fabricante, preco, codBarras);
-                med.setNome(nome);
-                med.setFabricante(fabricante);
-                med.setPreco(preco);
-                med.setCodigoBarras(codBarras);
+                Medicamento med = new Medicamento(nome, fabricante, preco, codBarras);
                 med.setAtivo(chkProdutoAtivo.isSelected());
                 med.setDosagem(txtDosagem.getText());
                 med.setPrincipioAtivo(txtPrincipioAtivo.getText());
@@ -162,22 +175,21 @@ public class ProdutoFormController implements Initializable {
                 med.setRegistroAnvisa(txtRegistroAnvisa.getText());
                 p = med;
             } else {
-                Cosmetico cos = (produtoEmEdicao instanceof Cosmetico cc)
-                        ? cc : new Cosmetico(nome, fabricante, preco, codBarras);
-                cos.setNome(nome);
-                cos.setFabricante(fabricante);
-                cos.setPreco(preco);
-                cos.setCodigoBarras(codBarras);
+                Cosmetico cos = new Cosmetico(nome, fabricante, preco, codBarras);
                 cos.setAtivo(chkProdutoAtivo.isSelected());
                 cos.setCategoriaUso(cbCategoriaUso.getValue());
                 cos.setHipoalergenico(chkHipoalergenico.isSelected());
                 p = cos;
             }
 
+            if (produtoEmEdicao != null) {
+                p.setId(produtoEmEdicao.getId());
+            }
+
             if (p.getId() == null) {
-                produtoService.cadastrar(p);
+                getProdutoService().cadastrar(p);
             } else {
-                produtoService.atualizar(p);
+                getProdutoService().atualizar(p);
             }
 
             if (produtoController != null) {
@@ -187,7 +199,7 @@ public class ProdutoFormController implements Initializable {
         } catch (Exception ex) {
             Alert alert = new Alert(Alert.AlertType.ERROR);
             alert.setTitle("Erro ao salvar");
-            alert.setHeaderText("Não foi possível cadastrar o produto");
+            alert.setHeaderText("Não foi possível salvar o produto");
             alert.setContentText(ex.getMessage());
             alert.showAndWait();
         }

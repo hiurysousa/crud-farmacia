@@ -44,9 +44,7 @@ public class Main {
             ReceitaDAO receitaDAO = DaoFactory.createReceitaDAO();
             VendaDAO vendaDAO = DaoFactory.createVendaDAO();
 
-            // =========================================================================
             // 0. PREPARAÇÃO DE ATORES (FUNCIONÁRIO, FARMACÊUTICO E CLIENTE)
-            // =========================================================================
             System.out.println("=== 0. PREPARAÇÃO: CADASTRANDO ATORES PARA OS TESTES ===");
             Funcionario atendente = new Funcionario("Carlos Atendente", "100000" + sufixo);
             atendente.setTelefone("85911112222");
@@ -69,9 +67,7 @@ public class Main {
                     + " | Farmacêutico ID: " + farmaceutico.getId()
                     + " | Cliente ID: " + cliente.getId());
 
-            // =========================================================================
             // 1. TESTE: PRODUTO DAO (POLIMORFISMO MEDICAMENTO E COSMÉTICO)
-            // =========================================================================
             System.out.println("\n=== 1. TESTE: PRODUTO DAO ===");
             Medicamento amoxicilina = new Medicamento(
                     "Amoxicilina 500mg",
@@ -114,9 +110,7 @@ public class Main {
             List<Medicamento> medsPorPrincipio = produtoDAO.buscarPorPrincipioAtivo("Amoxicilina");
             System.out.println(" Medicamentos encontrados para 'Amoxicilina': " + medsPorPrincipio.size());
 
-            // =========================================================================
             // 2. TESTE: LOTE ESTOQUE DAO (FEFO E CONTROLE DE VALIDADE)
-            // =========================================================================
             System.out.println("\n=== 2. TESTE: LOTE ESTOQUE DAO (ORDENAÇÃO FEFO) ===");
             // Lote 1 vence DEPOIS (daqui a 12 meses)
             LoteEstoque loteMaisNovo = new LoteEstoque(
@@ -153,9 +147,7 @@ public class Main {
                         + " | Qtd: " + l.getQuantidade());
             }
 
-            // =========================================================================
             // 3. TESTE: RECEITA DAO (TRANSAÇÃO RECEITA + ITENS PRESCRITOS)
-            // =========================================================================
             System.out.println("\n=== 3. TESTE: RECEITA DAO ===");
             Receita receita = new Receita(
                     cliente,
@@ -183,9 +175,7 @@ public class Main {
                 System.out.println(" Receita marcada como retida = true.");
             }
 
-            // =========================================================================
             // 4. TESTE: VENDA DAO (TRANSAÇÃO COMPLETA + HIDRATAÇÃO DE ASSOCIAÇÕES)
-            // =========================================================================
             System.out.println("\n=== 4. TESTE: VENDA DAO ===");
             Venda venda = new Venda(atendente);
             venda.setCliente(cliente);
