@@ -44,6 +44,9 @@ public class ReceitaService {
 
     public void registrar(Receita receita) {
         validarReceita(receita);
+        if (receita.isRetida()) {
+            throw new RegraNegocioException("Uma nova receita não pode ser registrada já retida.");
+        }
         normalizarDados(receita);
 
         Cliente cliente = clienteDAO.buscarPorId(receita.getCliente().getId())
@@ -52,6 +55,7 @@ public class ReceitaService {
         if (!cliente.isAtivo()) {
             throw new RegraNegocioException("Não é possível registrar receita para um cliente desativado.");
         }
+        receita.setCliente(cliente);
 
         validarItensNoBanco(receita.getItens());
 
@@ -68,6 +72,9 @@ public class ReceitaService {
         if (existente.isRetida()) {
             throw new RegraNegocioException("Não é possível alterar uma receita que já foi retida em venda.");
         }
+        if (receita.isRetida()) {
+            throw new RegraNegocioException("A retenção da receita deve ser realizada através do processo de retenção ou venda.");
+        }
 
         normalizarDados(receita);
 
@@ -76,6 +83,7 @@ public class ReceitaService {
         if (!cliente.isAtivo()) {
             throw new RegraNegocioException("Não é possível associar receita a um cliente desativado.");
         }
+        receita.setCliente(cliente);
 
         validarItensNoBanco(receita.getItens());
 
@@ -104,8 +112,16 @@ public class ReceitaService {
             throw new RegraNegocioException("A receita informada pertence a outro cliente.");
         }
 
+        if (!receita.getCliente().isAtivo()) {
+            throw new RegraNegocioException("O cliente vinculado à receita está desativado.");
+        }
+
         if (receita.isRetida()) {
             throw new RegraNegocioException("A receita informada já se encontra retida e não pode ser utilizada novamente.");
+        }
+
+        if (receita.getItens() == null || receita.getItens().isEmpty()) {
+            throw new RegraNegocioException("A receita informada não possui medicamentos prescritos.");
         }
     }
 

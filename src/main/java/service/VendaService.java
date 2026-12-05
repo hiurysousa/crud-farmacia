@@ -28,17 +28,22 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class VendaService {
 
     // 1 ponto a cada R$ 10,00
     private static final BigDecimal REAIS_POR_PONTO = new BigDecimal("10.00");
+
+    record TxDaos(VendaDAO vendaDAO, LoteEstoqueDAO loteDAO, ReceitaDAO receitaDAO, ClienteDAO clienteDAO) {}
 
     private final VendaDAO vendaDAO;
     private final ProdutoDAO produtoDAO;
@@ -46,6 +51,8 @@ public class VendaService {
     private final ClienteDAO clienteDAO;
     private final FuncionarioDAO funcionarioDAO;
     private final ReceitaDAO receitaDAO;
+    private final Supplier<Connection> connectionSupplier;
+    private final Function<Connection, TxDaos> txDaosFactory;
 
     public VendaService() {
         this(
@@ -54,18 +61,33 @@ public class VendaService {
                 DaoFactory.createLoteEstoqueDAO(),
                 DaoFactory.createClienteDAO(),
                 DaoFactory.createFuncionarioDAO(),
-                DaoFactory.createReceitaDAO()
+                DaoFactory.createReceitaDAO(),
+                DataBase::getConnection,
+                conn -> new TxDaos(
+                        DaoFactory.createVendaDAO(conn),
+                        DaoFactory.createLoteEstoqueDAO(conn),
+                        DaoFactory.createReceitaDAO(conn),
+                        DaoFactory.createClienteDAO(conn)
+                )
         );
     }
 
     public VendaService(VendaDAO vendaDAO, ProdutoDAO produtoDAO, LoteEstoqueDAO loteDAO,
                         ClienteDAO clienteDAO, FuncionarioDAO funcionarioDAO, ReceitaDAO receitaDAO) {
+        this(vendaDAO, produtoDAO, loteDAO, clienteDAO, funcionarioDAO, receitaDAO, null, null);
+    }
+
+    VendaService(VendaDAO vendaDAO, ProdutoDAO produtoDAO, LoteEstoqueDAO loteDAO,
+                 ClienteDAO clienteDAO, FuncionarioDAO funcionarioDAO, ReceitaDAO receitaDAO,
+                 Supplier<Connection> connectionSupplier, Function<Connection, TxDaos> txDaosFactory) {
         this.vendaDAO = Objects.requireNonNull(vendaDAO, "VendaDAO não pode ser nulo");
         this.produtoDAO = Objects.requireNonNull(produtoDAO, "ProdutoDAO não pode ser nulo");
         this.loteDAO = Objects.requireNonNull(loteDAO, "LoteEstoqueDAO não pode ser nulo");
         this.clienteDAO = Objects.requireNonNull(clienteDAO, "ClienteDAO não pode ser nulo");
         this.funcionarioDAO = Objects.requireNonNull(funcionarioDAO, "FuncionarioDAO não pode ser nulo");
         this.receitaDAO = Objects.requireNonNull(receitaDAO, "ReceitaDAO não pode ser nulo");
+        this.connectionSupplier = connectionSupplier;
+        this.txDaosFactory = txDaosFactory;
     }
 
     // Finaliza a venda em transação única: baixa FEFO, grava venda/itens, retém receita e credita pontos
@@ -80,18 +102,19 @@ public class VendaService {
         venda.setFuncionario(vendedor);
 
         Cliente cliente = null;
-        if (venda.getCliente() != null && venda.getCliente().getId() != null) {
+        if (venda.getCliente() != null) {
+            if (venda.getCliente().getId() == null) {
+                throw new ValidacaoException("O cliente informado deve possuir um ID válido.");
+            }
             cliente = clienteDAO.buscarPorId(venda.getCliente().getId())
                     .orElseThrow(() -> new RegraNegocioException("Cliente informado não encontrado."));
             if (!cliente.isAtivo()) {
                 throw new RegraNegocioException("O cliente informado está desativado.");
             }
             venda.setCliente(cliente);
-        } else {
-            venda.setCliente(null);
         }
 
-        // Agrupa quantidades por produto e carrega preços atuais do catálogo
+        // Agrupa quantidades por produto e valida catálogo/preço vigente
         Map<Long, Integer> qtdPorProduto = new HashMap<>();
         Map<Long, Produto> produtosCatalogo = new HashMap<>();
 
@@ -112,8 +135,15 @@ public class VendaService {
             if (!produto.isAtivo()) {
                 throw new RegraNegocioException("O produto '" + produto.getNome() + "' está desativado e não pode ser vendido.");
             }
+            if (produto.getPreco() == null || produto.getPreco().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new RegraNegocioException("O produto '" + produto.getNome() + "' possui preço inválido para venda.");
+            }
 
-            qtdPorProduto.merge(prodId, item.getQuantidade(), Integer::sum);
+            try {
+                qtdPorProduto.merge(prodId, item.getQuantidade(), Math::addExact);
+            } catch (ArithmeticException ex) {
+                throw new ValidacaoException("Quantidade total excede o limite suportado para o produto '" + produto.getNome() + "'.");
+            }
         }
 
         // Regras regulatórias (receita, retenção e farmacêutico responsável)
@@ -138,37 +168,42 @@ public class VendaService {
         }
 
         Receita receitaValidada = null;
-        if (exigeReceita) {
-            receitaValidada = validarReceitaParaItens(venda, cliente, qtdPorProduto, produtosCatalogo);
+        if (exigeReceita || venda.getReceita() != null) {
+            if (venda.getReceita() != null && venda.getReceita().getId() == null) {
+                throw new ValidacaoException("A receita informada deve possuir um ID válido.");
+            }
+            receitaValidada = validarReceitaParaItens(venda, cliente, qtdPorProduto, produtosCatalogo, exigeReceita);
             venda.setReceita(receitaValidada);
-        } else if (venda.getReceita() != null && venda.getReceita().getId() != null) {
-            receitaValidada = validarReceitaParaItens(venda, cliente, qtdPorProduto, produtosCatalogo);
-            venda.setReceita(receitaValidada);
-        } else {
-            venda.setReceita(null);
         }
 
-        if (exigeFarmaceutico) {
+        if (exigeFarmaceutico || venda.getFarmaceutico() != null) {
+            if (venda.getFarmaceutico() != null && venda.getFarmaceutico().getId() == null) {
+                throw new ValidacaoException("O farmacêutico informado deve possuir um ID válido.");
+            }
             validarFarmaceuticoResponsavel(venda, vendedor);
-        } else if (venda.getFarmaceutico() != null && venda.getFarmaceutico().getId() != null) {
-            validarFarmaceuticoResponsavel(venda, vendedor);
-        } else {
-            venda.setFarmaceutico(null);
         }
 
         final Cliente clienteFinal = cliente;
         final Receita receitaFinal = receitaValidada;
         final boolean deveReterReceita = exigeRetencao && receitaValidada != null;
+        final StatusVenda statusOriginal = venda.getStatus();
+        final List<ItemVenda> itensOriginais = new ArrayList<>(venda.getItens());
+        final BigDecimal valorOriginal = venda.getValorTotal();
+        final LocalDateTime dataOriginal = venda.getDataHora();
+        final boolean retidaOriginal = receitaFinal != null && receitaFinal.isRetida();
+        final int pontosOriginais = clienteFinal != null ? clienteFinal.getFidelidadePontos() : 0;
 
         Connection conn = null;
+        boolean gerenciaConexao = connectionSupplier != null && txDaosFactory != null;
         try {
-            conn = DataBase.getConnection();
-            conn.setAutoCommit(false);
-
-            LoteEstoqueDAO txLoteDAO = DaoFactory.createLoteEstoqueDAO(conn);
-            VendaDAO txVendaDAO = DaoFactory.createVendaDAO(conn);
-            ReceitaDAO txReceitaDAO = DaoFactory.createReceitaDAO(conn);
-            ClienteDAO txClienteDAO = DaoFactory.createClienteDAO(conn);
+            TxDaos txDaos;
+            if (gerenciaConexao) {
+                conn = connectionSupplier.get();
+                conn.setAutoCommit(false);
+                txDaos = txDaosFactory.apply(conn);
+            } else {
+                txDaos = new TxDaos(vendaDAO, loteDAO, receitaDAO, clienteDAO);
+            }
 
             List<ItemVenda> itensFinaisCongelados = new ArrayList<>();
             BigDecimal valorTotalVenda = BigDecimal.ZERO;
@@ -179,7 +214,7 @@ public class VendaService {
                 int quantidadeNecessaria = entry.getValue();
                 Produto produto = produtosCatalogo.get(produtoId);
 
-                List<LoteEstoque> lotesDisponiveis = txLoteDAO.listarDisponiveisPorProduto(produtoId);
+                List<LoteEstoque> lotesDisponiveis = txDaos.loteDAO().listarDisponiveisPorProduto(produtoId);
                 int saldoTotal = lotesDisponiveis.stream().mapToInt(LoteEstoque::getQuantidade).sum();
 
                 if (saldoTotal < quantidadeNecessaria) {
@@ -197,13 +232,14 @@ public class VendaService {
 
                     int deducao = Math.min(lote.getQuantidade(), restante);
                     lote.setQuantidade(lote.getQuantidade() - deducao);
-                    txLoteDAO.atualizar(lote);
+                    txDaos.loteDAO().atualizar(lote);
 
                     BigDecimal subtotalItem = precoUnitario
                             .multiply(BigDecimal.valueOf(deducao))
                             .setScale(2, RoundingMode.HALF_UP);
 
                     ItemVenda itemCongelado = new ItemVenda();
+                    itemCongelado.setVenda(venda);
                     itemCongelado.setProduto(produto);
                     itemCongelado.setLote(lote);
                     itemCongelado.setQuantidade(deducao);
@@ -221,32 +257,44 @@ public class VendaService {
             venda.setItens(itensFinaisCongelados);
             venda.setValorTotal(valorTotalVenda.setScale(2, RoundingMode.HALF_UP));
 
-            txVendaDAO.inserir(venda);
+            txDaos.vendaDAO().inserir(venda);
 
             if (deveReterReceita) {
                 receitaFinal.setRetida(true);
-                txReceitaDAO.atualizar(receitaFinal);
+                txDaos.receitaDAO().atualizar(receitaFinal);
             }
 
             if (clienteFinal != null) {
                 int pontosGanhos = calcularPontosFidelidade(valorTotalVenda);
                 if (pontosGanhos > 0) {
                     clienteFinal.setFidelidadePontos(clienteFinal.getFidelidadePontos() + pontosGanhos);
-                    txClienteDAO.atualizar(clienteFinal);
+                    txDaos.clienteDAO().atualizar(clienteFinal);
                 }
             }
 
-            conn.commit();
+            if (gerenciaConexao) {
+                conn.commit();
+            }
             return venda;
 
         } catch (RuntimeException e) {
-            realizarRollback(conn);
+            if (gerenciaConexao) {
+                realizarRollback(conn);
+            }
+            restaurarEstadoVendaEmMemoria(venda, statusOriginal, itensOriginais, valorOriginal, dataOriginal,
+                    receitaFinal, retidaOriginal, clienteFinal, pontosOriginais);
             throw e;
         } catch (SQLException e) {
-            realizarRollback(conn);
+            if (gerenciaConexao) {
+                realizarRollback(conn);
+            }
+            restaurarEstadoVendaEmMemoria(venda, statusOriginal, itensOriginais, valorOriginal, dataOriginal,
+                    receitaFinal, retidaOriginal, clienteFinal, pontosOriginais);
             throw new PersistenciaException("Erro de banco de dados ao concluir a venda: " + e.getMessage(), e);
         } finally {
-            restaurarAutoCommit(conn);
+            if (gerenciaConexao) {
+                restaurarAutoCommit(conn);
+            }
         }
     }
 
@@ -256,59 +304,87 @@ public class VendaService {
             throw new ValidacaoException("O ID da venda não pode ser nulo.");
         }
 
-        Venda venda = vendaDAO.buscarPorId(vendaId)
+        Venda vendaPrevia = vendaDAO.buscarPorId(vendaId)
                 .orElseThrow(() -> new RegraNegocioException("Venda com ID " + vendaId + " não encontrada."));
 
-        if (venda.getStatus() == StatusVenda.CANCELADA) {
-            throw new RegraNegocioException("Esta venda já se encontra cancelada.");
-        }
-        if (venda.getStatus() != StatusVenda.CONCLUIDA) {
-            throw new RegraNegocioException("Apenas vendas concluídas podem ser canceladas por esta operação.");
-        }
+        validarElegibilidadeCancelamento(vendaPrevia);
 
         Connection conn = null;
-        try {
-            conn = DataBase.getConnection();
-            conn.setAutoCommit(false);
+        boolean gerenciaConexao = connectionSupplier != null && txDaosFactory != null;
+        Venda venda = vendaPrevia;
+        StatusVenda statusOriginal = vendaPrevia.getStatus();
 
-            VendaDAO txVendaDAO = DaoFactory.createVendaDAO(conn);
-            LoteEstoqueDAO txLoteDAO = DaoFactory.createLoteEstoqueDAO(conn);
-            ClienteDAO txClienteDAO = DaoFactory.createClienteDAO(conn);
+        try {
+            TxDaos txDaos;
+            if (gerenciaConexao) {
+                conn = connectionSupplier.get();
+                conn.setAutoCommit(false);
+                txDaos = txDaosFactory.apply(conn);
+                venda = txDaos.vendaDAO().buscarPorId(vendaId)
+                        .orElseThrow(() -> new RegraNegocioException("Venda com ID " + vendaId + " não encontrada."));
+                statusOriginal = venda.getStatus();
+                validarElegibilidadeCancelamento(venda);
+            } else {
+                txDaos = new TxDaos(vendaDAO, loteDAO, receitaDAO, clienteDAO);
+            }
 
             if (venda.getItens() != null) {
                 for (ItemVenda item : venda.getItens()) {
-                    LoteEstoque lote = txLoteDAO.buscarPorId(item.getLote().getId())
+                    if (item == null || item.getLote() == null || item.getLote().getId() == null) {
+                        throw new RegraNegocioException("Item da venda sem lote válido associado para estorno.");
+                    }
+                    if (item.getQuantidade() <= 0) {
+                        throw new RegraNegocioException("Item da venda possui quantidade inválida para estorno.");
+                    }
+
+                    LoteEstoque lote = txDaos.loteDAO().buscarPorId(item.getLote().getId())
                             .orElseThrow(() -> new RegraNegocioException(
                                     "Lote ID " + item.getLote().getId() + " não encontrado para estorno."));
 
+                    if (lote.getQuantidade() > Integer.MAX_VALUE - item.getQuantidade()) {
+                        throw new RegraNegocioException("A quantidade estornada excede o limite máximo do lote.");
+                    }
+
                     lote.setQuantidade(lote.getQuantidade() + item.getQuantidade());
-                    txLoteDAO.atualizar(lote);
+                    txDaos.loteDAO().atualizar(lote);
                 }
             }
 
             if (venda.getCliente() != null && venda.getCliente().getId() != null) {
-                Cliente cliente = txClienteDAO.buscarPorId(venda.getCliente().getId())
+                Cliente cliente = txDaos.clienteDAO().buscarPorId(venda.getCliente().getId())
                         .orElseThrow(() -> new RegraNegocioException("Cliente da venda não encontrado para estorno de pontos."));
 
                 int pontosEstornar = calcularPontosFidelidade(venda.getValorTotal());
-                int novoSaldo = Math.max(0, cliente.getFidelidadePontos() - pontosEstornar);
-                cliente.setFidelidadePontos(novoSaldo);
-                txClienteDAO.atualizar(cliente);
+                if (pontosEstornar > 0) {
+                    int novoSaldo = Math.max(0, cliente.getFidelidadePontos() - pontosEstornar);
+                    cliente.setFidelidadePontos(novoSaldo);
+                    txDaos.clienteDAO().atualizar(cliente);
+                }
             }
 
             venda.setStatus(StatusVenda.CANCELADA);
-            txVendaDAO.atualizarStatus(venda.getId(), StatusVenda.CANCELADA);
+            txDaos.vendaDAO().atualizarStatus(venda.getId(), StatusVenda.CANCELADA);
 
-            conn.commit();
+            if (gerenciaConexao) {
+                conn.commit();
+            }
 
         } catch (RuntimeException e) {
-            realizarRollback(conn);
+            if (gerenciaConexao) {
+                realizarRollback(conn);
+            }
+            venda.setStatus(statusOriginal);
             throw e;
         } catch (SQLException e) {
-            realizarRollback(conn);
+            if (gerenciaConexao) {
+                realizarRollback(conn);
+            }
+            venda.setStatus(statusOriginal);
             throw new PersistenciaException("Erro de banco de dados ao cancelar a venda: " + e.getMessage(), e);
         } finally {
-            restaurarAutoCommit(conn);
+            if (gerenciaConexao) {
+                restaurarAutoCommit(conn);
+            }
         }
     }
 
@@ -328,7 +404,19 @@ public class VendaService {
         if (inicio == null || fim == null) {
             throw new ValidacaoException("As datas de início e fim são obrigatórias.");
         }
+        if (inicio.isAfter(fim)) {
+            throw new ValidacaoException("A data/hora de início não pode ser posterior à data/hora de fim.");
+        }
         return vendaDAO.listarPorPeriodo(inicio, fim);
+    }
+
+    private void validarElegibilidadeCancelamento(Venda venda) {
+        if (venda.getStatus() == StatusVenda.CANCELADA) {
+            throw new RegraNegocioException("Esta venda já se encontra cancelada.");
+        }
+        if (venda.getStatus() != StatusVenda.CONCLUIDA) {
+            throw new RegraNegocioException("Apenas vendas concluídas podem ser canceladas por esta operação.");
+        }
     }
 
     private void validarEstruturaBasica(Venda venda) {
@@ -348,9 +436,13 @@ public class VendaService {
 
     private Receita validarReceitaParaItens(Venda venda, Cliente cliente,
                                             Map<Long, Integer> qtdPorProduto,
-                                            Map<Long, Produto> produtosCatalogo) {
+                                            Map<Long, Produto> produtosCatalogo,
+                                            boolean exigeReceita) {
         if (cliente == null) {
-            throw new RegraNegocioException("A venda contém medicamentos controlados/tarjados e exige um cliente identificado.");
+            String msg = exigeReceita
+                    ? "A venda contém medicamentos controlados/tarjados e exige um cliente identificado."
+                    : "Vendas com receita médica vinculada exigem um cliente identificado.";
+            throw new RegraNegocioException(msg);
         }
         if (venda.getReceita() == null || venda.getReceita().getId() == null) {
             throw new RegraNegocioException("A venda contém medicamentos que exigem receita médica válida.");
@@ -365,13 +457,23 @@ public class VendaService {
         if (receita.isRetida()) {
             throw new RegraNegocioException("A receita médica informada já foi retida anteriormente e não pode ser reutilizada.");
         }
+        if (receita.getDataEmissao() != null && receita.getDataEmissao().isAfter(LocalDate.now())) {
+            throw new RegraNegocioException("A receita médica informada possui data de emissão futura e não pode ser utilizada.");
+        }
+        if (receita.getItens() == null || receita.getItens().isEmpty()) {
+            throw new RegraNegocioException("A receita médica informada não possui medicamentos prescritos.");
+        }
 
         // Mapeia medicamentos prescritos na receita
         Map<Long, Integer> prescritos = new HashMap<>();
-        if (receita.getItens() != null) {
-            for (ItemReceita itemRec : receita.getItens()) {
-                prescritos.put(itemRec.getMedicamento().getId(), itemRec.getQuantidadePrescrita());
+        for (ItemReceita itemRec : receita.getItens()) {
+            if (itemRec == null || itemRec.getMedicamento() == null || itemRec.getMedicamento().getId() == null) {
+                throw new RegraNegocioException("A receita médica contém um item inválido sem medicamento identificado.");
             }
+            if (itemRec.getQuantidadePrescrita() <= 0) {
+                throw new RegraNegocioException("A receita médica contém item com quantidade prescrita inválida.");
+            }
+            prescritos.merge(itemRec.getMedicamento().getId(), itemRec.getQuantidadePrescrita(), Integer::sum);
         }
 
         // Verifica se todo medicamento que exige receita consta na prescrição em quantidade suficiente
@@ -397,9 +499,8 @@ public class VendaService {
     }
 
     private void validarFarmaceuticoResponsavel(Venda venda, Funcionario vendedor) {
-        // Se o próprio vendedor já for um farmacêutico ativo e nenhum outro foi informado, assume ele
-        if ((venda.getFarmaceutico() == null || venda.getFarmaceutico().getId() == null)
-                && vendedor instanceof Farmaceutico farmVendedor) {
+        // Se nenhum farmacêutico foi informado e o vendedor for farmacêutico ativo, assume ele
+        if (venda.getFarmaceutico() == null && vendedor instanceof Farmaceutico farmVendedor) {
             validarDadosFarmaceutico(farmVendedor);
             venda.setFarmaceutico(farmVendedor);
             return;
@@ -435,6 +536,22 @@ public class VendaService {
             return 0;
         }
         return valorTotal.divide(REAIS_POR_PONTO, 0, RoundingMode.DOWN).intValue();
+    }
+
+    private void restaurarEstadoVendaEmMemoria(Venda venda, StatusVenda statusOriginal, List<ItemVenda> itensOriginais,
+                                               BigDecimal valorOriginal, LocalDateTime dataOriginal,
+                                               Receita receitaFinal, boolean retidaOriginal,
+                                               Cliente clienteFinal, int pontosOriginais) {
+        venda.setStatus(statusOriginal);
+        venda.setItens(itensOriginais);
+        venda.setValorTotal(valorOriginal);
+        venda.setDataHora(dataOriginal);
+        if (receitaFinal != null) {
+            receitaFinal.setRetida(retidaOriginal);
+        }
+        if (clienteFinal != null) {
+            clienteFinal.setFidelidadePontos(pontosOriginais);
+        }
     }
 
     private void realizarRollback(Connection conn) {

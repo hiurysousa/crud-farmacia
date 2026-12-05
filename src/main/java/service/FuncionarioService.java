@@ -53,13 +53,16 @@ public class FuncionarioService {
     }
 
     public void atualizar(Funcionario funcionario) {
-        validarCamposBasicos(funcionario);
+        validarFuncionario(funcionario);
 
         if (funcionario.getId() == null) {
             throw new ValidacaoException("O ID do funcionário é obrigatório para atualização.");
         }
         Funcionario existente = buscarPorId(funcionario.getId());
-        validarCpfNaAtualizacao(funcionario.getCpf(), existente.getCpf());
+        if (existente instanceof Farmaceutico && funcionario.getCargo() != CargoFuncionario.FARMACEUTICO) {
+            throw new RegraNegocioException(
+                    "Não é permitido alterar o cargo de um farmacêutico já registrado com CRF para outro cargo.");
+        }
         normalizarDados(funcionario);
 
         Optional<Funcionario> outroCpf = funcionarioDAO.buscarPorCpf(funcionario.getCpf());
@@ -163,22 +166,6 @@ public class FuncionarioService {
         } else if (funcionario instanceof Farmaceutico) {
             throw new RegraNegocioException(
                     "Uma instância de Farmaceutico deve possuir obrigatoriamente o cargo FARMACEUTICO.");
-        }
-    }
-
-    // Permite manter o CPF já salvo no banco ou alterar para outro de 11 dígitos
-    private void validarCpfNaAtualizacao(String cpfInformado, String cpfAtualBanco) {
-        String novoLimpo = somenteDigitos(cpfInformado);
-        String atualLimpo = cpfAtualBanco != null ? somenteDigitos(cpfAtualBanco) : "";
-
-        if (novoLimpo.isEmpty()) {
-            throw new ValidacaoException("O CPF do funcionário é obrigatório.");
-        }
-        if (novoLimpo.equals(atualLimpo) && novoLimpo.length() <= 11) {
-            return;
-        }
-        if (novoLimpo.length() != 11) {
-            throw new ValidacaoException("O CPF informado é inválido. Informe 11 dígitos numéricos.");
         }
     }
 

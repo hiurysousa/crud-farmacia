@@ -42,7 +42,11 @@ public class ProdutoService {
     public void atualizar(Produto produto) {
         validarProduto(produto);
         exigirId(produto.getId(), "O ID do produto é obrigatório para atualização.");
-        buscarPorId(produto.getId()); // garante que o produto existe
+        Produto existente = buscarPorId(produto.getId()); // garante que o produto existe
+        if (!existente.getClass().equals(produto.getClass())) {
+            throw new RegraNegocioException(
+                    "Não é permitido alterar o tipo do produto (Medicamento/Cosmético) após o cadastro.");
+        }
         normalizarDados(produto);
 
         Optional<Produto> outroComMesmoCodigo = produtoDAO.buscarPorCodigoBarras(produto.getCodigoBarras());
@@ -54,7 +58,10 @@ public class ProdutoService {
     }
 
     public void desativar(Long id) {
-        buscarPorId(id); // valida id nulo e existência
+        Produto produto = buscarPorId(id); // valida id nulo e existência
+        if (!produto.isAtivo()) {
+            throw new RegraNegocioException("Este produto já se encontra desativado.");
+        }
         produtoDAO.desativar(id);
     }
 
@@ -66,8 +73,12 @@ public class ProdutoService {
 
     public Produto buscarPorCodigoBarras(String codigoBarras) {
         exigirPreenchido(codigoBarras, "O código de barras informado é inválido.");
-        return produtoDAO.buscarPorCodigoBarras(codigoBarras.trim())
-                .orElseThrow(() -> new RegraNegocioException("Produto com código de barras " + codigoBarras + " não encontrado."));
+        String codigoNormalizado = codigoBarras.trim();
+        if (!SOMENTE_DIGITOS.matcher(codigoNormalizado).matches()) {
+            throw new ValidacaoException("O código de barras deve conter apenas dígitos.");
+        }
+        return produtoDAO.buscarPorCodigoBarras(codigoNormalizado)
+                .orElseThrow(() -> new RegraNegocioException("Produto com código de barras " + codigoNormalizado + " não encontrado."));
     }
 
     public List<Produto> listarTodos() {
@@ -106,6 +117,10 @@ public class ProdutoService {
         if (produto instanceof Medicamento med) {
             med.setPrincipioAtivo(med.getPrincipioAtivo().trim());
             med.setDosagem(med.getDosagem().trim());
+            if (med.getRegistroAnvisa() != null) {
+                String reg = med.getRegistroAnvisa().trim();
+                med.setRegistroAnvisa(reg.isEmpty() ? null : reg);
+            }
         }
     }
 

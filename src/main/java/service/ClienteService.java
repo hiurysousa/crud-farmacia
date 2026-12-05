@@ -39,13 +39,12 @@ public class ClienteService {
     }
 
     public void atualizar(Cliente cliente) {
-        validarCamposBasicos(cliente);
+        validarCliente(cliente);
 
         if (cliente.getId() == null) {
             throw new ValidacaoException("O ID do cliente é obrigatório para atualização.");
         }
-        Cliente existente = buscarPorId(cliente.getId());
-        validarCpfNaAtualizacao(cliente.getCpf(), existente.getCpf());
+        buscarPorId(cliente.getId());
         normalizarDados(cliente);
 
         if (cliente.getFidelidadePontos() < 0) {
@@ -140,22 +139,6 @@ public class ClienteService {
         }
         if (cliente.getCpf() == null || cliente.getCpf().isBlank()) {
             throw new ValidacaoException("O CPF do cliente é obrigatório.");
-        }
-    }
-
-    // Permite manter o CPF já salvo no banco ou alterar para outro de 11 dígitos
-    private void validarCpfNaAtualizacao(String cpfInformado, String cpfAtualBanco) {
-        String novoLimpo = somenteDigitos(cpfInformado);
-        String atualLimpo = cpfAtualBanco != null ? somenteDigitos(cpfAtualBanco) : "";
-
-        if (novoLimpo.isEmpty()) {
-            throw new ValidacaoException("O CPF do cliente é obrigatório.");
-        }
-        if (novoLimpo.equals(atualLimpo) && novoLimpo.length() <= 11) {
-            return;
-        }
-        if (novoLimpo.length() != 11) {
-            throw new ValidacaoException("O CPF informado é inválido. Informe 11 dígitos numéricos.");
         }
     }
 

@@ -6,6 +6,7 @@ import dao.ProdutoDAO;
 import exception.RegraNegocioException;
 import exception.ValidacaoException;
 import model.LoteEstoque;
+import model.Produto;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -31,12 +32,20 @@ public class EstoqueService {
     public void darEntradaLote(LoteEstoque lote) {
         validarLote(lote);
 
+        if (!lote.isAtivo()) {
+            throw new RegraNegocioException("Não é permitido dar entrada em um lote já desativado.");
+        }
+
         String numeroLote = lote.getNumeroLote().trim();
         lote.setNumeroLote(numeroLote);
         Long produtoId = lote.getProduto().getId();
 
-        produtoDAO.buscarPorId(produtoId)
+        Produto produto = produtoDAO.buscarPorId(produtoId)
                 .orElseThrow(() -> new RegraNegocioException("Produto associado ao lote não foi encontrado."));
+        if (!produto.isAtivo()) {
+            throw new RegraNegocioException("Não é permitido cadastrar lote para um produto desativado.");
+        }
+        lote.setProduto(produto);
 
         if (loteDAO.buscarPorProdutoENumero(produtoId, numeroLote).isPresent()) {
             throw new RegraNegocioException("Já existe um lote cadastrado com o número '"
@@ -53,11 +62,28 @@ public class EstoqueService {
         lote.setNumeroLote(numeroLote);
         Long produtoId = lote.getProduto().getId();
 
-        loteDAO.buscarPorId(lote.getId())
+        LoteEstoque existente = loteDAO.buscarPorId(lote.getId())
                 .orElseThrow(() -> new RegraNegocioException("Lote ID " + lote.getId() + " não encontrado para atualização."));
 
-        produtoDAO.buscarPorId(produtoId)
+        if (existente.getProduto() == null || !Objects.equals(existente.getProduto().getId(), produtoId)) {
+            throw new RegraNegocioException("Não é permitido alterar o produto vinculado a um lote existente.");
+        }
+
+        Produto produto = produtoDAO.buscarPorId(produtoId)
                 .orElseThrow(() -> new RegraNegocioException("Produto associado ao lote não foi encontrado."));
+        if (!existente.isAtivo() && lote.isAtivo() && !produto.isAtivo()) {
+            throw new RegraNegocioException("Não é permitido reativar um lote de produto desativado.");
+        }
+
+        LocalDate hoje = LocalDate.now();
+        if (!lote.getDataValidade().equals(existente.getDataValidade()) && lote.getDataValidade().isBefore(hoje)) {
+            throw new RegraNegocioException("Não é permitido definir uma data de validade já expirada para o lote.");
+        }
+        if (lote.getDataValidade().isBefore(hoje) && lote.isAtivo()
+                && (lote.getQuantidade() > existente.getQuantidade() || !existente.isAtivo())) {
+            throw new RegraNegocioException("Não é permitido reativar ou incrementar a quantidade de um lote vencido.");
+        }
+        lote.setProduto(produto);
 
         loteDAO.buscarPorProdutoENumero(produtoId, numeroLote).ifPresent(outro -> {
             if (!outro.getId().equals(lote.getId())) {
@@ -104,6 +130,12 @@ public class EstoqueService {
             throw new ValidacaoException("A quantidade solicitada para baixa deve ser maior que zero.");
         }
 
+        Produto produto = produtoDAO.buscarPorId(produtoId)
+                .orElseThrow(() -> new RegraNegocioException("Produto ID " + produtoId + " não encontrado."));
+        if (!produto.isAtivo()) {
+            throw new RegraNegocioException("Não é possível baixar estoque de um produto desativado.");
+        }
+
         List<LoteEstoque> lotesFefo = loteDAO.listarDisponiveisPorProduto(produtoId);
 
         int saldoTotal = somarSaldo(lotesFefo);
@@ -139,6 +171,10 @@ public class EstoqueService {
 
         LoteEstoque lote = loteDAO.buscarPorId(loteId)
                 .orElseThrow(() -> new RegraNegocioException("Lote ID " + loteId + " não encontrado para estorno."));
+
+        if (lote.getQuantidade() > Integer.MAX_VALUE - quantidadeEstornada) {
+            throw new RegraNegocioException("A quantidade resultante do estorno excede o limite permitido.");
+        }
 
         lote.setQuantidade(lote.getQuantidade() + quantidadeEstornada);
         loteDAO.atualizar(lote);
